@@ -15,6 +15,7 @@ let server;
 let baseUrl;
 let originalBlacklistLookup;
 let originalUserLookup;
+let originalAuthenticatedUserLookup;
 let originalUpload;
 let originalDestroy;
 
@@ -32,6 +33,7 @@ const imageForm = ({ name = 'profile.jpg', type = 'image/jpeg', bytes = [255, 21
 before(async () => {
     originalBlacklistLookup = BlacklistedToken.findOne;
     originalUserLookup = User.findOne;
+    originalAuthenticatedUserLookup = User.findById;
     originalUpload = cloudinaryService.uploadProfileImage;
     originalDestroy = cloudinaryService.destroyImage;
 
@@ -45,6 +47,9 @@ before(async () => {
 
 beforeEach(() => {
     BlacklistedToken.findOne = async () => null;
+    User.findById = (id) => ({
+        select: async () => ({ _id: id, role: 'customer', sessionVersion: 0 })
+    });
     User.findOne = async () => null;
     cloudinaryService.uploadProfileImage = async () => ({
         secureUrl: 'https://res.cloudinary.com/demo/image/upload/new-profile.jpg',
@@ -56,6 +61,7 @@ beforeEach(() => {
 after(async () => {
     BlacklistedToken.findOne = originalBlacklistLookup;
     User.findOne = originalUserLookup;
+    User.findById = originalAuthenticatedUserLookup;
     cloudinaryService.uploadProfileImage = originalUpload;
     cloudinaryService.destroyImage = originalDestroy;
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

@@ -119,7 +119,14 @@ test('socket authenticator stores only verified identity in socket data', async 
     const socket = { handshake: { auth: { token } }, data: {} };
     const middleware = createSocketAuthenticator({
         jwtSecret: 'secret',
-        tokenModel: { exists: async () => false }
+        tokenModel: { exists: async () => false },
+        userModel: {
+            findById: () => ({
+                select: () => ({
+                    lean: async () => ({ role: 'worker', sessionVersion: 0 })
+                })
+            })
+        }
     });
     const error = await runMiddleware(middleware, socket);
 
@@ -129,6 +136,60 @@ test('socket authenticator stores only verified identity in socket data', async 
         role: 'worker'
     });
     assert.equal(Object.isFrozen(socket.data.user), true);
+});
+
+test('socket authenticator accepts the current session version and stored role', async () => {
+    const token = jwt.sign(
+        { id: '507f1f77bcf86cd799439011', role: 'customer', sessionVersion: 2 },
+        'secret',
+        { expiresIn: '5m' }
+    );
+    const socket = { handshake: { auth: { token } }, data: {} };
+    const middleware = createSocketAuthenticator({
+        jwtSecret: 'secret',
+        tokenModel: { exists: async () => false },
+        userModel: {
+            findById: () => ({
+                select: () => ({
+                    lean: async () => ({ role: 'worker', sessionVersion: 2 })
+                })
+            })
+        }
+    });
+
+    const error = await runMiddleware(middleware, socket);
+
+    assert.equal(error, undefined);
+    assert.deepEqual(socket.data.user, {
+        id: '507f1f77bcf86cd799439011',
+        role: 'worker'
+    });
+});
+
+test('socket authenticator rejects a stale session version', async () => {
+    const token = jwt.sign(
+        { id: '507f1f77bcf86cd799439011', role: 'customer', sessionVersion: 1 },
+        'secret',
+        { expiresIn: '5m' }
+    );
+    const middleware = createSocketAuthenticator({
+        jwtSecret: 'secret',
+        tokenModel: { exists: async () => false },
+        userModel: {
+            findById: () => ({
+                select: () => ({
+                    lean: async () => ({ role: 'customer', sessionVersion: 2 })
+                })
+            })
+        }
+    });
+    const error = await runMiddleware(middleware, {
+        handshake: { auth: { token } },
+        data: {}
+    });
+
+    assert.ok(error instanceof SocketAuthenticationError);
+    assert.equal(error.data.code, ERROR_CODES.TOKEN_REVOKED);
 });
 
 test('logger sanitizer redacts tokens, message content and coordinates', () => {

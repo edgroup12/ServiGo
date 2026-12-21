@@ -409,6 +409,10 @@ router.get('/messages/:bookingId', auth, async (req, res) => {
 // Save a new message
 router.post('/messages', auth, async (req, res) => {
   try {
+    if (!['customer', 'worker'].includes(req.user.role)) {
+      return res.status(403).json({ message: 'Only customers and workers can send messages' });
+    }
+
     const { bookingId, content } = req.body;
     if (!bookingId || typeof content !== 'string' || !content.trim()) {
       return res.status(400).json({ message: 'Booking and message content are required' });
@@ -558,7 +562,7 @@ router.post('/auth/register', async (req, res) => {
     await newUser.save();
 
     const token = jwt.sign(
-      { id: newUser._id, role: newUser.role },
+      { id: newUser._id, role: newUser.role, sessionVersion: newUser.sessionVersion || 0 },
       process.env.JWT_SECRET,
       { expiresIn: accessTokenLifetime }
     );
@@ -585,7 +589,7 @@ router.post('/auth/login', async (req, res) => {
     }
 
     const user = await User.findOne({ email: email.trim().toLowerCase() })
-      .select('+password')
+      .select('+password +sessionVersion')
       .populate('category');
     if (!user) return res.status(401).json({ message: 'Invalid email or password' });
 
@@ -594,7 +598,7 @@ router.post('/auth/login', async (req, res) => {
     if (!isMatch) return res.status(401).json({ message: 'Invalid email or password' });
 
     const token = jwt.sign(
-      { id: user._id, role: user.role },
+      { id: user._id, role: user.role, sessionVersion: user.sessionVersion || 0 },
       process.env.JWT_SECRET,
       { expiresIn: accessTokenLifetime }
     );
@@ -652,10 +656,11 @@ router.post('/auth/reset-password', async (req, res) => {
     const user = await User.findOne({
       resetPasswordToken,
       resetPasswordExpires: { $gt: Date.now() }
-    }).select('+resetPasswordToken +resetPasswordExpires');
+    }).select('+resetPasswordToken +resetPasswordExpires +sessionVersion');
     if (!user) return res.status(400).json({ message: 'Reset token is invalid or expired' });
 
     user.password = password;
+    user.sessionVersion = (user.sessionVersion || 0) + 1;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     await user.save();

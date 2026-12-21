@@ -35,6 +35,16 @@ const makeBookingModel = (state = { status: 'confirmed' }) => ({
 });
 
 const noRevocations = { exists: async () => false };
+const currentUsers = {
+    findById: (id) => ({
+        select: () => ({
+            lean: async () => ({
+                role: String(id) === WORKER_ID ? 'worker' : 'customer',
+                sessionVersion: 0
+            })
+        })
+    })
+};
 
 const startService = async (state = { status: 'confirmed' }, overrides = {}) => {
     const service = createRealtimeServer({
@@ -50,6 +60,7 @@ const startService = async (state = { status: 'confirmed' }, overrides = {}) => 
         disconnect: async () => { },
         isReady: () => true,
         tokenModel: noRevocations,
+        userModel: currentUsers,
         bookingModel: makeBookingModel(state),
         ...overrides
     });

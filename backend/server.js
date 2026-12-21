@@ -3,23 +3,13 @@ const mongoose = require('mongoose');
 const app = require('./app');
 const connectDatabase = require('./db');
 const seedDatabase = require('./seed');
+const { validateEnvironment } = require('./config');
 
 const PORT = process.env.PORT || 5001;
 
 const startServer = async () => {
   try {
-    const useMemoryDatabase = process.env.USE_MEMORY_DB === 'true';
-    const isProduction = process.env.NODE_ENV === 'production';
-    const requiredVars = ['JWT_SECRET'];
-    if (!useMemoryDatabase) requiredVars.push('MONGODB_URI');
-
-    const missing = requiredVars.filter(variable => !process.env[variable]);
-    if (missing.length > 0) {
-      throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
-    }
-    if (isProduction && useMemoryDatabase) {
-      throw new Error('USE_MEMORY_DB cannot be enabled in production');
-    }
+    const { useMemoryDatabase, isProduction } = validateEnvironment(process.env);
 
     if (useMemoryDatabase) {
       const { MongoMemoryServer } = require('mongodb-memory-server');

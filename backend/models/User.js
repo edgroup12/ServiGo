@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true, select: false },
   role: { type: String, enum: ['customer', 'worker', 'admin'], required: true },
+  sessionVersion: { type: Number, default: 0, min: 0, select: false },
   phone: { type: String, trim: true, maxlength: 30 },
   address: { type: String, trim: true, maxlength: 300 },
   // Worker specific fields. A worker profile is the beta service listing.

@@ -70,6 +70,17 @@ const persistedMessageStub = {
 /** Token model that never revokes any token. */
 const noRevocations = { exists: async () => false };
 
+const currentUsers = {
+    findById: (id) => ({
+        select: () => ({
+            lean: async () => ({
+                role: String(id) === WORKER_ID ? 'worker' : 'customer',
+                sessionVersion: 0
+            })
+        })
+    })
+};
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
@@ -91,6 +102,7 @@ const startService = async (overrides = {}) => {
         disconnect: async () => { },
         isReady: () => true,
         tokenModel: noRevocations,
+        userModel: currentUsers,
         bookingModel: confirmedBookingStub,
         messageModel: persistedMessageStub,
         ...overrides

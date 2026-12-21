@@ -4,6 +4,11 @@ const mongoose = require('mongoose');
 
 const getModel = (name, schema) => mongoose.models[name] || mongoose.model(name, schema);
 
+const userSchema = new mongoose.Schema({
+    role: { type: String, required: true, enum: ['customer', 'worker', 'admin'] },
+    sessionVersion: { type: Number, default: 0, min: 0 }
+}, { collection: 'users' });
+
 const blacklistedTokenSchema = new mongoose.Schema({
     token: { type: String, required: true, unique: true },
     createdAt: { type: Date, default: Date.now, expires: '2h' }
@@ -27,8 +32,9 @@ const bookingSchema = new mongoose.Schema({
     }
 }, { collection: 'bookings', timestamps: true });
 
+const User = getModel('User', userSchema);
 const BlacklistedToken = getModel('BlacklistedToken', blacklistedTokenSchema);
 const Booking = getModel('Booking', bookingSchema);
 const Message = getModel('Message', messageSchema);
 
-module.exports = { BlacklistedToken, Booking, Message };
+module.exports = { User, BlacklistedToken, Booking, Message };

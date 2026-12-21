@@ -34,6 +34,8 @@ const createRealtimeServer = ({
      * @type {{ exists: (query: object) => Promise<boolean> } | undefined}
      */
     tokenModel = undefined,
+    /** Optionally inject a User model stub for session-version checks. */
+    userModel = undefined,
     /**
      * Optionally inject a Booking model stub (useful for tests).
      * When undefined the default model from models.js is used via authorizeBookingRoom.
@@ -109,7 +111,8 @@ const createRealtimeServer = ({
 
     io.use(createSocketAuthenticator({
         jwtSecret: config.jwtSecret,
-        ...(tokenModel ? { tokenModel } : {})
+        ...(tokenModel ? { tokenModel } : {}),
+        ...(userModel ? { userModel } : {})
     }));
 
     io.on('connection', (socket) => {

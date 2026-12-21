@@ -12,10 +12,21 @@ const Booking = require('../models/Booking');
 const Message = require('../models/Message');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
+const { ConfigurationError } = require('../config');
 const { createHandler } = require('../../api');
 
 let server;
 let baseUrl;
+
+const stubAuthenticatedUser = (id, role) => {
+    const originalUserLookup = User.findById;
+    User.findById = () => ({
+        select: async () => ({ _id: id, role, sessionVersion: 0 })
+    });
+    return () => {
+        User.findById = originalUserLookup;
+    };
+};
 
 before(async () => {
     server = http.createServer(app);
@@ -99,6 +110,52 @@ describe('Express application smoke tests', () => {
         assert.equal(response.headers.get('access-control-allow-origin'), null);
     });
 
+    it('requires authentication for booking, messaging, and notification routes', async () => {
+        const requests = [
+            fetch(`${baseUrl}/api/bookings`, { method: 'POST' }),
+            fetch(`${baseUrl}/api/messages/507f1f77bcf86cd799439011`),
+            fetch(`${baseUrl}/api/notifications/507f1f77bcf86cd799439011`),
+            fetch(`${baseUrl}/api/notifications/user/507f1f77bcf86cd799439011/read-all`, { method: 'PATCH' })
+        ];
+        const responses = await Promise.all(requests);
+
+        for (const response of responses) {
+            assert.equal(response.status, 401);
+            const body = await response.json();
+            assert.match(body.message, /authentication|token/i);
+        }
+    });
+
+    it('rejects a stale versioned session before route access', async () => {
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const originalUserLookup = User.findById;
+        BlacklistedToken.findOne = async () => null;
+        User.findById = () => ({
+            select: async () => ({
+                _id: '507f1f77bcf86cd799439011',
+                role: 'customer',
+                sessionVersion: 2
+            })
+        });
+
+        try {
+            const token = jwt.sign(
+                { id: '507f1f77bcf86cd799439011', role: 'customer', sessionVersion: 1 },
+                process.env.JWT_SECRET
+            );
+            const response = await fetch(`${baseUrl}/api/messages/507f1f77bcf86cd799439012`, {
+                headers: { authorization: `Bearer ${token}` }
+            });
+            const body = await response.json();
+
+            assert.equal(response.status, 401);
+            assert.match(body.message, /session is no longer valid/i);
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            User.findById = originalUserLookup;
+        }
+    });
+
     it('rejects public admin registration before accessing the database', async () => {
         const response = await fetch(`${baseUrl}/api/auth/register`, {
             method: 'POST',
@@ -147,6 +204,45 @@ describe('Express application smoke tests', () => {
         assert.match(body.message, /letter and number/i);
     });
 
+    it('increments the session version after a successful password reset', async () => {
+        const originalUserLookup = User.findOne;
+        let selectedFields;
+        let saved = false;
+        const user = {
+            password: 'old-password-hash',
+            sessionVersion: 3,
+            resetPasswordToken: 'stored-hash',
+            resetPasswordExpires: new Date(Date.now() + 60_000),
+            async save() {
+                saved = true;
+            }
+        };
+        User.findOne = () => ({
+            select: async (fields) => {
+                selectedFields = fields;
+                return user;
+            }
+        });
+
+        try {
+            const response = await fetch(`${baseUrl}/api/auth/reset-password`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ token: 'a'.repeat(64), password: 'NewPassword1' })
+            });
+
+            assert.equal(response.status, 200);
+            assert.equal(selectedFields.includes('+sessionVersion'), true);
+            assert.equal(user.password, 'NewPassword1');
+            assert.equal(user.sessionVersion, 4);
+            assert.equal(user.resetPasswordToken, undefined);
+            assert.equal(user.resetPasswordExpires, undefined);
+            assert.equal(saved, true);
+        } finally {
+            User.findOne = originalUserLookup;
+        }
+    });
+
     it('fails closed for every online payment route', async () => {
         for (const path of ['/api/payment', '/api/payment/init', '/api/payment/success/forged-id']) {
             const response = await fetch(`${baseUrl}${path}`, { method: 'POST' });
@@ -164,6 +260,10 @@ describe('Express application smoke tests', () => {
     it('rejects non-cash bookings before booking data access', async () => {
         const originalBlacklistLookup = BlacklistedToken.findOne;
         const originalWorkerLookup = User.findOne;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(
+            '507f1f77bcf86cd799439011',
+            'customer'
+        );
         let workerLookupCalled = false;
 
         BlacklistedToken.findOne = async () => null;
@@ -200,6 +300,7 @@ describe('Express application smoke tests', () => {
         } finally {
             BlacklistedToken.findOne = originalBlacklistLookup;
             User.findOne = originalWorkerLookup;
+            restoreAuthenticatedUser();
         }
     });
 
@@ -209,6 +310,7 @@ describe('Express application smoke tests', () => {
         const bookingId = '507f1f77bcf86cd799439023';
         const originalBlacklistLookup = BlacklistedToken.findOne;
         const originalBookingLookup = Booking.findById;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(customerId, 'customer');
         const originalMessageLookup = Message.find;
         let messageQuery;
         let messageSort;
@@ -248,6 +350,7 @@ describe('Express application smoke tests', () => {
             BlacklistedToken.findOne = originalBlacklistLookup;
             Booking.findById = originalBookingLookup;
             Message.find = originalMessageLookup;
+            restoreAuthenticatedUser();
         }
     });
 
@@ -258,6 +361,7 @@ describe('Express application smoke tests', () => {
         const messageId = '507f1f77bcf86cd799439034';
         const originalBlacklistLookup = BlacklistedToken.findOne;
         const originalBookingLookup = Booking.findById;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(customerId, 'customer');
         const originalMessageSave = Message.prototype.save;
         const originalNotificationSave = Notification.prototype.save;
         let savedMessage;
@@ -306,6 +410,41 @@ describe('Express application smoke tests', () => {
             Booking.findById = originalBookingLookup;
             Message.prototype.save = originalMessageSave;
             Notification.prototype.save = originalNotificationSave;
+            restoreAuthenticatedUser();
+        }
+    });
+
+    it('prevents users from reading another user\'s notifications', async () => {
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const originalNotificationLookup = Notification.find;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(
+            '507f1f77bcf86cd799439041',
+            'customer'
+        );
+        let notificationLookupCalled = false;
+        BlacklistedToken.findOne = async () => null;
+        Notification.find = () => {
+            notificationLookupCalled = true;
+            throw new Error('Notification lookup must not run for another user');
+        };
+
+        try {
+            const token = jwt.sign(
+                { id: '507f1f77bcf86cd799439041', role: 'customer' },
+                process.env.JWT_SECRET
+            );
+            const response = await fetch(`${baseUrl}/api/notifications/507f1f77bcf86cd799439042`, {
+                headers: { authorization: `Bearer ${token}` }
+            });
+            const body = await response.json();
+
+            assert.equal(response.status, 403);
+            assert.match(body.message, /unauthorized/i);
+            assert.equal(notificationLookupCalled, false);
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            Notification.find = originalNotificationLookup;
+            restoreAuthenticatedUser();
         }
     });
 
@@ -341,6 +480,46 @@ describe('Express application smoke tests', () => {
             success: false,
             code: 'DATABASE_UNAVAILABLE',
             message: 'Database service is temporarily unavailable'
+        });
+    });
+
+    it('reports invalid serverless configuration separately from database outages', async () => {
+        let connectCalled = false;
+        let applicationCalled = false;
+        const handler = createHandler({
+            application: () => {
+                applicationCalled = true;
+            },
+            validate: () => {
+                throw new ConfigurationError('Missing required environment variables: JWT_SECRET');
+            },
+            connect: async () => {
+                connectCalled = true;
+            },
+            logger: { error() { } }
+        });
+        const response = {
+            statusCode: null,
+            body: null,
+            status(code) {
+                this.statusCode = code;
+                return this;
+            },
+            json(body) {
+                this.body = body;
+                return this;
+            }
+        };
+
+        await handler({}, response);
+
+        assert.equal(applicationCalled, false);
+        assert.equal(connectCalled, false);
+        assert.equal(response.statusCode, 503);
+        assert.deepEqual(response.body, {
+            success: false,
+            code: 'CONFIGURATION_INVALID',
+            message: 'Server configuration is invalid'
         });
     });
 });

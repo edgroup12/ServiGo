@@ -1,7 +1,7 @@
 'use strict';
 
 const jwt = require('jsonwebtoken');
-const { BlacklistedToken } = require('./models');
+const { BlacklistedToken, User } = require('./models');
 const { ERROR_CODES } = require('./contracts');
 
 class SocketAuthenticationError extends Error {
@@ -17,7 +17,7 @@ const readHandshakeToken = (socket) => {
     return typeof token === 'string' ? token.trim() : '';
 };
 
-const createSocketAuthenticator = ({ jwtSecret, tokenModel = BlacklistedToken }) => (
+const createSocketAuthenticator = ({ jwtSecret, tokenModel = BlacklistedToken, userModel = User }) => (
     async (socket, next) => {
         try {
             const token = readHandshakeToken(socket);
@@ -44,9 +44,19 @@ const createSocketAuthenticator = ({ jwtSecret, tokenModel = BlacklistedToken })
                 ));
             }
 
+            const user = await userModel.findById(verified.id).select('role sessionVersion').lean();
+            const tokenSessionVersion = Number.isInteger(verified.sessionVersion) ? verified.sessionVersion : 0;
+            const currentSessionVersion = user?.sessionVersion || 0;
+            if (!user || tokenSessionVersion !== currentSessionVersion) {
+                return next(new SocketAuthenticationError(
+                    ERROR_CODES.TOKEN_REVOKED,
+                    'Authentication session has been revoked'
+                ));
+            }
+
             socket.data.user = Object.freeze({
                 id: String(verified.id),
-                role: String(verified.role)
+                role: String(user.role)
             });
             return next();
         } catch (error) {

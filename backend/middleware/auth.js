@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const BlacklistedToken = require('../models/BlacklistedToken');
+const User = require('../models/User');
 
 const auth = async (req, res, next) => {
   try {
@@ -16,7 +17,14 @@ const auth = async (req, res, next) => {
     }
 
     const verified = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = verified;
+    const user = await User.findById(verified.id).select('+sessionVersion');
+    const tokenSessionVersion = Number.isInteger(verified.sessionVersion) ? verified.sessionVersion : 0;
+    const currentSessionVersion = user?.sessionVersion || 0;
+    if (!user || tokenSessionVersion !== currentSessionVersion) {
+      return res.status(401).json({ message: 'Session is no longer valid. Please log in again.' });
+    }
+
+    req.user = Object.freeze({ id: String(user._id), role: user.role });
     next();
   } catch (err) {
     res.status(401).json({ message: 'Invalid or expired token, access denied' });
