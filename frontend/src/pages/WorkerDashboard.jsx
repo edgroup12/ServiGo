@@ -18,6 +18,7 @@ import DashboardLayout from '../components/dashboard/DashboardLayout';
 import StatCard from '../components/dashboard/StatCard';
 import ChatBox from '../components/ChatBox';
 import LocationBroadcaster from '../components/dashboard/LocationBroadcaster';
+import TactileSwitch from '../components/TactileSwitch';
 import { ErrorState, LoadingState } from '../components/AsyncState';
 
 const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
@@ -198,21 +199,27 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
           </p>
         </div>
 
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:gap-4">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap sm:gap-4">
           <button
             onClick={() => navigate('/worker-dashboard/profile')}
-            className="flex w-full sm:w-auto items-center justify-center gap-2 px-6 py-4 rounded-2xl text-sm font-bold transition-all hover:scale-105 active:scale-95 bg-white/5 border border-white/10 text-white hover:bg-white/10"
+            className="btn-liquid flex w-full sm:w-auto items-center justify-center gap-2 px-5 py-3 rounded-full text-xs font-black uppercase tracking-wider bg-[var(--bento-surface)] border border-[var(--bento-border)] text-[var(--text-main)]"
           >
-            <User size={18} className="text-neon-purple" />
+            <User size={16} />
             Profile Settings
           </button>
-          <button
-            onClick={toggleAvailability}
-            className={`flex w-full sm:w-auto items-center justify-center gap-2 px-6 py-4 rounded-2xl text-sm font-bold transition-all hover:scale-105 active:scale-95 text-white ${isAvailable ? 'bg-gradient-primary shadow-glow-blue hover:opacity-90' : 'bg-white/10 border border-white/20 text-white/50'}`}
-          >
-            <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-white animate-pulse' : 'bg-white/20'}`}></span>
-            {isAvailable ? 'Available for Hire' : 'Currently Unavailable'}
-          </button>
+          <div className="flex items-center justify-between sm:justify-start gap-3 px-4 py-2 rounded-full bg-[var(--bento-surface)] border border-[var(--bento-border)]">
+            <span className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[var(--text-main)]">
+              <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-[#b8ff57] anim-pulse-lime' : 'bg-white/30'}`} />
+              {isAvailable ? 'Available' : 'Offline'}
+            </span>
+            <TactileSwitch
+              checked={isAvailable}
+              onChange={toggleAvailability}
+              labelOn="ON"
+              labelOff="OFF"
+              ariaLabel="Toggle worker availability"
+            />
+          </div>
         </div>
       </div>
 

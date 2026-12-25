@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Calendar, MapPin, CreditCard, AlertCircle, ChevronLeft, CheckCircle2 } from 'lucide-react';
+import { Calendar, MapPin, CreditCard, AlertCircle, ChevronLeft, CheckCircle2, ArrowRight, Zap } from 'lucide-react';
 import api from '../services/api';
+import AmbientBackground from '../components/AmbientBackground';
 import { useToast } from '../components/Toast';
 import { ErrorState, LoadingState } from '../components/AsyncState';
 
@@ -49,7 +50,7 @@ const Booking = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const estimatedHours = 2; // Fixed for demo
+  const estimatedHours = 2;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -80,144 +81,217 @@ const Booking = () => {
   };
 
   if (loadingWorker) return <LoadingState message="Loading booking details..." />;
-  if (workerError) return <div className="min-h-screen bg-premium-radial px-4 py-24"><div className="mx-auto max-w-3xl"><ErrorState message={workerError} onRetry={retryWorker} /></div></div>;
-  if (!worker) return null;
-
-  return (
-    <div className="min-h-screen pb-16 bg-premium-radial">
-      {/* Header */}
-      <div className="glass-premium pt-6 pb-6 px-4 shadow-sm border-b border-white/10">
-        <div className="container mx-auto max-w-5xl">
-          <Link to={`/worker/${worker._id}`} className="inline-flex items-center text-gray-500 hover:text-primary-start mb-2 transition font-medium text-sm">
-            <ChevronLeft size={18} className="mr-1" /> Back to Profile
-          </Link>
-          <h1 className="text-3xl font-black text-white font-poppins tracking-tighter">Secure Booking</h1>
+  if (workerError) {
+    return (
+      <div className="min-h-[calc(100dvh-65px)] relative bg-[var(--bg-color)] px-4 py-24">
+        <AmbientBackground variant="page" />
+        <div className="relative z-10 mx-auto max-w-3xl">
+          <ErrorState message={workerError} onRetry={retryWorker} />
         </div>
       </div>
+    );
+  }
+  if (!worker) return null;
 
-      <div className="container mx-auto px-4 max-w-5xl mt-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Form */}
-          <div className="lg:col-span-2">
-            <form onSubmit={handleSubmit} className="glass-premium rounded-3xl shadow-glow-blue/10 p-6 md:p-8 border border-white/10">
+  const categoryName = worker.category?.name || 'Service';
+  const issuePlaceholder = `Describe the ${categoryName.toLowerCase()} issue or task needed...`;
 
-              <div className="mb-8">
-                <h3 className="text-xl font-black text-white mb-5 font-poppins flex items-center gap-2 uppercase tracking-tight">
-                  <CheckCircle2 size={22} className="text-neon-blue shadow-glow-blue" /> Job Details
-                </h3>
-                <label className="block text-xs font-black text-white/40 uppercase tracking-widest mb-2">Describe the problem</label>
+  return (
+    <div className="min-h-[calc(100dvh-65px)] pb-16 relative overflow-x-clip bg-[var(--bg-color)]">
+      <AmbientBackground variant="page" />
+
+      <div className="relative z-10 container mx-auto max-w-5xl px-3 sm:px-4 pt-5 sm:pt-7">
+        {/* Sculpted Bento Header */}
+        <section
+          className="anim-panel bento-hero-surface p-5 sm:p-7 mb-6 overflow-hidden"
+          style={{ '--delay': '30ms' }}
+        >
+          <div className="halftone-wave opacity-50" aria-hidden="true" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <Link
+                to={`/worker/${worker._id}`}
+                className="btn-liquid inline-flex items-center gap-1.5 rounded-full border border-[var(--bento-border)] bg-[var(--bento-surface)] px-3.5 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)] hover:text-[var(--text-main)] mb-3"
+              >
+                <ChevronLeft size={14} /> Back to Profile
+              </Link>
+              <h1 className="font-poppins text-3xl sm:text-4xl font-black tracking-tight text-[var(--text-main)]">
+                <span className="anim-mask-line">
+                  <span className="anim-mask-inner" style={{ '--delay': '80ms' }}>
+                    Secure Booking
+                  </span>
+                </span>
+              </h1>
+              <div className="mt-2 h-1 w-20 rounded-full progress-lime" />
+            </div>
+
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#b8ff57]/30 bg-[#b8ff57]/10 px-3.5 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-[#b8ff57]">
+              <span className="w-2 h-2 rounded-full bg-[#b8ff57] anim-pulse-lime" />
+              Pay After Service
+            </span>
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Booking Form */}
+          <div className="lg:col-span-2 anim-panel" style={{ '--delay': '90ms' }}>
+            <form
+              onSubmit={handleSubmit}
+              className="rounded-[2rem] bg-[var(--bento-surface)] border border-[var(--bento-border)] shadow-[var(--glass-rim),0_24px_60px_rgba(0,0,0,0.32)] p-6 sm:p-8 space-y-7"
+            >
+              <div>
+                <h2 className="text-sm font-black text-[var(--text-main)] mb-3.5 font-poppins flex items-center gap-2 uppercase tracking-[0.16em]">
+                  <CheckCircle2 size={17} className="text-[#b8ff57]" /> Job Details
+                </h2>
+                <label htmlFor="booking-description" className="block text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] mb-2 ml-1">
+                  Describe the problem
+                </label>
                 <textarea
+                  id="booking-description"
                   name="description"
                   value={formData.description}
                   onChange={handleChange}
                   required
                   rows="3"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-4 focus:ring-2 focus:ring-primary-start/20 focus:border-primary-start outline-none transition text-white placeholder-gray-500 resize-none"
-                  placeholder="E.g., Kitchen sink pipe is leaking..."
-                ></textarea>
+                  className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl p-4 focus:ring-2 focus:ring-[#b8ff57]/25 focus:border-[#b8ff57]/60 outline-none transition text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] resize-none font-medium"
+                  placeholder={issuePlaceholder}
+                />
               </div>
 
-              <div className="mb-8">
-                <h3 className="text-xl font-black text-white mb-5 font-poppins flex items-center gap-2 uppercase tracking-tight">
-                  <MapPin size={22} className="text-neon-blue shadow-glow-blue" /> Location
-                </h3>
-                <label className="block text-xs font-black text-white/40 uppercase tracking-widest mb-2">Service Address</label>
+              <div>
+                <h2 className="text-sm font-black text-[var(--text-main)] mb-3.5 font-poppins flex items-center gap-2 uppercase tracking-[0.16em]">
+                  <MapPin size={17} className="text-[#64f4c8]" /> Location
+                </h2>
+                <label htmlFor="booking-address" className="block text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] mb-2 ml-1">
+                  Service Address
+                </label>
                 <input
+                  id="booking-address"
                   type="text"
                   name="address"
+                  autoComplete="street-address"
                   value={formData.address}
                   onChange={handleChange}
                   required
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-4 focus:ring-2 focus:ring-primary-start/20 focus:border-primary-start outline-none transition text-white placeholder-gray-500"
+                  className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl p-4 focus:ring-2 focus:ring-[#b8ff57]/25 focus:border-[#b8ff57]/60 outline-none transition text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] font-medium"
                   placeholder="House, Road, Area, City"
                 />
               </div>
 
-              <div className="mb-8">
-                <h3 className="text-xl font-black text-white mb-5 font-poppins flex items-center gap-2 uppercase tracking-tight">
-                  <Calendar size={22} className="text-neon-blue shadow-glow-blue" /> Schedule
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <h2 className="text-sm font-black text-[var(--text-main)] mb-3.5 font-poppins flex items-center gap-2 uppercase tracking-[0.16em]">
+                  <Calendar size={17} className="text-[#b8ff57]" /> Schedule
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-black text-white/40 uppercase tracking-widest mb-2">Date</label>
+                    <label htmlFor="booking-date" className="block text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] mb-2 ml-1">
+                      Date
+                    </label>
                     <input
+                      id="booking-date"
                       type="date"
                       name="date"
                       value={formData.date}
                       onChange={handleChange}
                       required
                       min={new Date().toISOString().split('T')[0]}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-4 focus:ring-2 focus:ring-primary-start/20 focus:border-primary-start outline-none transition text-white"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl p-4 focus:ring-2 focus:ring-[#b8ff57]/25 focus:border-[#b8ff57]/60 outline-none transition text-sm text-[var(--text-main)] font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-black text-white/40 uppercase tracking-widest mb-2">Time</label>
+                    <label htmlFor="booking-time" className="block text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] mb-2 ml-1">
+                      Time
+                    </label>
                     <input
+                      id="booking-time"
                       type="time"
                       name="time"
                       value={formData.time}
                       onChange={handleChange}
                       required
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-4 focus:ring-2 focus:ring-primary-start/20 focus:border-primary-start outline-none transition text-white"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl p-4 focus:ring-2 focus:ring-[#b8ff57]/25 focus:border-[#b8ff57]/60 outline-none transition text-sm text-[var(--text-main)] font-semibold"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="mb-8">
-                <h3 className="text-xl font-black text-white mb-5 font-poppins flex items-center gap-2 uppercase tracking-tight">
-                  <CreditCard size={22} className="text-neon-blue shadow-glow-blue" /> Payment Method
-                </h3>
-                <div className="border-2 border-neon-blue/40 rounded-2xl p-4 bg-neon-blue/10">
-                  <span className="block text-xs font-black uppercase tracking-widest text-white">Cash</span>
-                  <span className="mt-1 block text-xs text-white/60">Online payments are temporarily unavailable.</span>
+              <div>
+                <h2 className="text-sm font-black text-[var(--text-main)] mb-3.5 font-poppins flex items-center gap-2 uppercase tracking-[0.16em]">
+                  <CreditCard size={17} className="text-[#64f4c8]" /> Payment Method
+                </h2>
+                <div className="rounded-2xl border border-[#b8ff57]/30 bg-[#b8ff57]/10 p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="block text-xs font-black uppercase tracking-[0.16em] text-[var(--text-main)]">Cash on Completion</span>
+                    <span className="mt-1 block text-xs text-[var(--text-secondary)]">Online payments are temporarily unavailable.</span>
+                  </div>
+                  <span className="pill-lime-solid inline-flex h-6 w-6 items-center justify-center rounded-full shrink-0">
+                    <CheckCircle2 size={14} />
+                  </span>
                 </div>
               </div>
 
-              <button type="submit" disabled={submitting} className="w-full bg-gradient-primary hover:opacity-90 text-white font-bold py-4 rounded-2xl shadow-soft-lg transition-transform hover:scale-[1.01] text-lg font-poppins disabled:cursor-not-allowed disabled:opacity-60">
-                {submitting ? 'Creating Booking...' : 'Confirm Booking'}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-liquid group w-full flex items-center justify-center gap-2 bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] font-black py-4 rounded-full text-xs uppercase tracking-[0.16em] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <span>{submitting ? 'Creating Booking...' : 'Confirm Booking'}</span>
+                {!submitting && <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" />}
               </button>
             </form>
           </div>
 
-          {/* Summary Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="glass-premium rounded-3xl shadow-glow-blue/10 p-6 sticky top-24 border border-white/10">
-              <h3 className="text-xl font-black mb-6 font-poppins text-white uppercase tracking-tight">Service Summary</h3>
+          {/* Summary Sidebar (Signature Acid-Lime Bottom Lip!) */}
+          <aside className="lg:col-span-1 lg:sticky lg:top-24 anim-panel" style={{ '--delay': '140ms' }}>
+            <div className="bento-worker-lime-lip overflow-hidden">
+              <div className="bento-worker-body p-6">
+                <h2 className="text-sm font-black mb-5 font-poppins uppercase tracking-[0.16em] opacity-85">Service Summary</h2>
 
-              <div className="flex items-center gap-4 mb-6 bg-white/5 p-4 rounded-2xl border border-white/5">
-                <img
-                  src={worker.photoUrl || "https://ui-avatars.com/api/?name=" + worker.name + "&background=7F5AF0&color=fff"}
-                  alt={worker.name}
-                  className="w-14 h-14 rounded-full object-cover shadow-sm border-2 border-white"
-                />
-                <div>
-                  <h4 className="font-black text-white font-poppins tracking-tight">{worker.name}</h4>
-                  <p className="text-xs font-bold text-white/60 uppercase tracking-widest">{worker.category?.name}</p>
+                <div className="flex items-center gap-3.5 mb-6 bg-white/[0.04] p-3.5 rounded-2xl border border-white/10">
+                  <img
+                    src={worker.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(worker.name)}&background=262830&color=f4f5f7`}
+                    alt={worker.name}
+                    className="w-12 h-12 rounded-2xl object-cover border border-white/15 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <h3 className="font-black font-poppins tracking-tight truncate">{worker.name}</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] opacity-60 truncate">{categoryName}</p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-sm mb-6 border-b border-white/10 pb-5">
+                  <div className="flex justify-between font-bold">
+                    <span className="opacity-60 uppercase tracking-[0.14em] text-[10px]">Hourly Rate</span>
+                    <span>৳{Number(worker.pricePerHour || 0).toLocaleString()}/hr</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span className="opacity-60 uppercase tracking-[0.14em] text-[10px]">Estimated Hours</span>
+                    <span>{estimatedHours} hrs</span>
+                  </div>
+                  <div className="flex items-start gap-2.5 bg-white/[0.04] border border-white/10 p-3.5 rounded-2xl mt-3">
+                    <AlertCircle size={15} className="mt-0.5 shrink-0 text-[#64f4c8]" />
+                    <span className="text-xs leading-relaxed opacity-75">
+                      Final price may vary based on actual work completed. You&apos;ll pay directly after service.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-baseline">
+                  <span className="opacity-55 font-black uppercase tracking-[0.14em] text-[10px]">Estimated Total</span>
+                  <span className="text-3xl font-black font-poppins tracking-tight">
+                    ৳{Number((worker.pricePerHour || 0) * estimatedHours).toLocaleString()}
+                  </span>
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-white/40 mb-6 border-b border-white/10 pb-6">
-                <div className="flex justify-between font-bold">
-                  <span className="text-white/60 uppercase tracking-widest text-[10px]">Hourly Rate</span>
-                  <span className="text-white tracking-tight">৳{worker.pricePerHour}</span>
-                </div>
-                <div className="flex justify-between font-bold">
-                  <span className="text-white/60 uppercase tracking-widest text-[10px]">Estimated Hours</span>
-                  <span className="text-white tracking-tight">{estimatedHours} hrs</span>
-                </div>
-                <div className="flex items-start gap-2 bg-neon-blue/10 text-neon-blue p-4 rounded-xl mt-4 border border-neon-blue/20">
-                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
-                  <span className="text-xs font-bold uppercase tracking-wide opacity-80">Final price may vary based on actual work completed. You'll pay directly after service.</span>
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center">
-                <span className="text-white/40 font-black uppercase tracking-widest text-[10px]">Estimated Total</span>
-                <span className="text-2xl font-black text-white font-poppins tracking-tighter">৳{worker.pricePerHour * estimatedHours}</span>
+              <div className="px-6 py-2.5 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.16em]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Zap size={12} /> Instant Request
+                </span>
+                <span>Cash</span>
               </div>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
     </div>

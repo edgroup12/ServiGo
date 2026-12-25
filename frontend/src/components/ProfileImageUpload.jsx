@@ -19,7 +19,7 @@ const ProfileImageUpload = ({ currentUser, onUploaded, accent = 'blue' }) => {
 
     const accentClass = accent === 'purple' ? 'focus:border-neon-purple' : 'focus:border-neon-blue';
     const shadowClass = accent === 'purple' ? 'shadow-glow-purple' : 'shadow-glow-blue';
-    const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'User')}&background=7F5AF0&color=fff`;
+    const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'User')}&background=262830&color=f4f5f7`;
 
     useEffect(() => () => {
         if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);

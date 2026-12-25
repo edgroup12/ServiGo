@@ -82,7 +82,7 @@ const LocationBroadcaster = ({ activeBookings = [] }) => {
                             type="button"
                             onClick={() => startSharing(selectedBooking?._id)}
                             disabled={!selectedBooking || !isConnected}
-                            className="flex h-12 items-center justify-center gap-2 rounded-lg bg-neon-blue px-5 text-sm font-black text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="flex h-12 items-center justify-center gap-2 rounded-lg bg-neon-blue px-5 text-sm font-black text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <Radio size={17} />
                             Start sharing

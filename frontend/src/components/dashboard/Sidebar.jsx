@@ -130,7 +130,7 @@ const Sidebar = ({ user, setCurrentUser, isOpen, setIsOpen }) => {
         <Link to={profilePath} onClick={() => setIsOpen(false)} className="flex items-center gap-4 p-4 glass-card border-[var(--glass-border)] hover:bg-[var(--glass-bg)] transition-all group rounded-2xl">
           <div className="relative">
             <img
-              src={user?.photoUrl || `https://ui-avatars.com/api/?name=${user?.name}&background=7F5AF0&color=fff`}
+              src={user?.photoUrl || `https://ui-avatars.com/api/?name=${user?.name}&background=262830&color=f4f5f7`}
               alt="Profile"
               className="w-12 h-12 rounded-xl object-cover border border-[var(--glass-border)] shadow-glow-blue/20"
             />

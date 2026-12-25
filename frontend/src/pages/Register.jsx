@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { User, Mail, Lock, Briefcase, ArrowRight, CheckCircle2, Phone, Grid } from "lucide-react";
-import api from "../services/api";
-import { useToast } from "../components/Toast";
-import { useLanguage } from "../context/LanguageContext";
+import { useEffect, useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { User, Mail, Lock, Briefcase, ArrowRight, CheckCircle2, Phone, Grid, ChevronDown } from 'lucide-react';
+import api from '../services/api';
+import AmbientBackground from '../components/AmbientBackground';
+import { useToast } from '../components/Toast';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -11,19 +12,19 @@ export default function Register() {
   const { t, categoryLabel } = useLanguage();
   const [categories, setCategories] = useState([]);
   const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    email: "",
-    password: "",
-    role: "customer",
-    category: "",
+    name: '',
+    phone: '',
+    email: '',
+    password: '',
+    role: 'customer',
+    category: '',
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
-    api.get("/categories")
+    api.get('/categories')
       .then((res) => {
         if (!cancelled) setCategories(Array.isArray(res.data) ? res.data : []);
       })
@@ -40,17 +41,17 @@ export default function Register() {
     setForm((prev) => ({
       ...prev,
       [name]: value,
-      ...(name === "role" && value !== "worker" ? { category: "" } : {}),
+      ...(name === 'role' && value !== 'worker' ? { category: '' } : {}),
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setError("");
+    setError('');
 
     try {
-      const payload = form.role === "worker"
+      const payload = form.role === 'worker'
         ? form
         : {
           name: form.name,
@@ -59,149 +60,168 @@ export default function Register() {
           password: form.password,
           role: form.role,
         };
-      await api.post("/auth/register", payload);
-      toast("Account Created Successfully", "success");
-      navigate("/login");
+      await api.post('/auth/register', payload);
+      toast('Account Created Successfully', 'success');
+      navigate('/login');
     } catch (err) {
       const serverMsg =
         err.response?.data?.message ||
         err.response?.data?.error ||
         (err.response?.data?.errors && err.response.data.errors[0]?.msg);
-      setError(serverMsg || err.message || "Something went wrong. Please try again.");
+      setError(serverMsg || err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-color)] flex items-center justify-center px-4 relative overflow-hidden selection:bg-neon-blue/30 transition-colors duration-500">
-      {/* Background Blobs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-neon-blue/20 rounded-full blur-[120px] animate-blob"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-neon-purple/20 rounded-full blur-[120px] animate-blob animation-delay-2000"></div>
+    <div className="min-h-[calc(100dvh-65px)] bg-[var(--bg-color)] flex items-center justify-center px-4 py-10 relative overflow-hidden">
+      <AmbientBackground variant="hero" />
 
-      <div className="glass-premium p-8 md:p-10 shadow-glow-blue/20 w-full max-w-md relative z-10 border border-[var(--glass-border)] rounded-[2.5rem]">
-        <div className="text-center mb-8">
-          <div className="w-20 h-20 bg-gradient-to-br from-neon-blue to-neon-purple rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg -rotate-3 hover:rotate-0 transition-transform duration-300">
-            <User className="text-[var(--text-main)]" size={32} />
+      <div className="anim-panel auth-glass-card p-8 sm:p-10 w-full max-w-[440px] relative z-10 rounded-[2.25rem]">
+        <div className="text-center mb-7">
+          <div className="anim-pop w-14 h-14 rounded-2xl bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] flex items-center justify-center mx-auto mb-5 shadow-lg">
+            <User size={24} />
           </div>
-          <h2 className="text-3xl font-black text-[var(--text-main)] mb-2 font-poppins tracking-tighter">Join <span className="text-gradient">ServiGo</span></h2>
-          <p className="text-[var(--text-main)]/50 font-bold uppercase tracking-widest text-[10px]">Create your premium account today</p>
+          <h2 className="text-3xl sm:text-4xl font-black text-[var(--text-main)] mb-2 font-poppins tracking-tight">
+            <span className="anim-mask-line">
+              <span className="anim-mask-inner" style={{ '--delay': '80ms' }}>
+                Join ServiGo
+              </span>
+            </span>
+          </h2>
+          <p className="text-[var(--text-muted)] font-bold text-xs tracking-wide">
+            Create your account in under a minute
+          </p>
         </div>
 
         {error && (
-          <div className="mb-6 bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl text-sm font-bold flex items-center gap-2">
-            <CheckCircle2 size={18} className="rotate-180" />
-            {error}
+          <div className="mb-5 bg-red-500/15 border border-red-400/30 text-red-300 p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 size={16} className="rotate-180 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-blue transition-colors">
-              <User size={18} />
-            </div>
+            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <input
+              id="register-name"
               type="text"
               name="name"
+              autoComplete="name"
+              aria-label="Full Name"
               placeholder="Full Name"
               onChange={handleChange}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-blue/20 focus:border-neon-blue outline-none transition-all text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
+              className="block w-full pl-11 pr-4 py-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
               required
             />
           </div>
 
           <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-blue transition-colors">
-              <Phone size={18} />
-            </div>
+            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <input
+              id="register-phone"
               type="tel"
               name="phone"
+              autoComplete="tel"
+              aria-label="Phone Number"
               placeholder="Phone Number"
               onChange={handleChange}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-blue/20 focus:border-neon-blue outline-none transition-all text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
+              className="block w-full pl-11 pr-4 py-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
             />
           </div>
 
           <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-blue transition-colors">
-              <Mail size={18} />
-            </div>
+            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <input
+              id="register-email"
               type="email"
               name="email"
+              autoComplete="email"
+              aria-label="Email address"
               placeholder="Email address"
               onChange={handleChange}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-blue/20 focus:border-neon-blue outline-none transition-all text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
+              className="block w-full pl-11 pr-4 py-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
               required
             />
           </div>
 
           <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-purple transition-colors">
-              <Lock size={18} />
-            </div>
+            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <input
+              id="register-password"
               type="password"
               name="password"
+              autoComplete="new-password"
+              aria-label="Create Password"
               placeholder="Create Password"
               onChange={handleChange}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-purple/20 focus:border-neon-purple outline-none transition-all text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
+              className="block w-full pl-11 pr-4 py-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
               required
             />
           </div>
 
           <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-blue transition-colors">
-              <Briefcase size={18} />
-            </div>
+            <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <select
+              id="register-role"
               name="role"
+              aria-label="Account role"
               value={form.role}
               onChange={handleChange}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-blue/20 focus:border-neon-blue outline-none transition-all text-[var(--text-main)] font-bold appearance-none cursor-pointer"
+              className="block w-full pl-11 pr-10 py-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold appearance-none cursor-pointer"
             >
-              <option value="customer" className="bg-[#0f172a]">I want to hire services</option>
-              <option value="worker" className="bg-[#0f172a]">I want to provide services</option>
+              <option value="customer">I want to hire services</option>
+              <option value="worker">I want to provide services</option>
             </select>
+            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" size={17} />
           </div>
 
-          {form.role === "worker" && (
+          {form.role === 'worker' && (
             <div className="relative group">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-purple transition-colors">
-                <Grid size={18} />
-              </div>
+              <Grid className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
               <select
+                id="register-category"
                 name="category"
                 value={form.category}
                 onChange={handleChange}
                 required
-                aria-label={t("serviceCategory")}
-                className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-purple/20 focus:border-neon-purple outline-none transition-all text-[var(--text-main)] font-bold appearance-none cursor-pointer"
+                aria-label={t('serviceCategory')}
+                className="block w-full pl-11 pr-10 py-3.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold appearance-none cursor-pointer"
               >
-                <option value="" className="bg-[#0f172a]">{t("selectCategory")}</option>
+                <option value="">{t('selectCategory')}</option>
                 {categories.map((cat) => (
-                  <option key={cat._id} value={cat._id} className="bg-[#0f172a]">
+                  <option key={cat._id} value={cat._id}>
                     {categoryLabel(cat)}
                   </option>
                 ))}
               </select>
+              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" size={17} />
             </div>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-gradient-primary text-[var(--text-main)] font-black py-4 rounded-2xl shadow-glow-blue hover:opacity-90 transition-all active:scale-[0.98] uppercase tracking-widest text-sm mt-4 flex items-center justify-center gap-2"
+            className="btn-liquid group w-full bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] font-black py-3.5 rounded-full uppercase tracking-[0.16em] text-xs mt-2 flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            {loading ? <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> : 'Create Account'}
-            {!loading && <ArrowRight size={20} />}
+            {loading ? (
+              <span className="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin" />
+            ) : (
+              <>
+                <span>Create Account</span>
+                <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
+              </>
+            )}
           </button>
         </form>
 
-        <p className="text-center text-sm text-[var(--text-main)]/40 mt-8 font-bold uppercase tracking-widest text-[10px]">
-          Already have an account? <Link to="/login" className="text-neon-blue font-black hover:underline ml-1">Sign In</Link>
-        </p>
+        <div className="mt-7 pt-5 border-t border-[var(--bento-border)] text-center">
+          <p className="text-[var(--text-muted)] text-[11px] font-bold">
+            Already have an account? <Link to="/login" className="text-[var(--text-main)] font-black hover:underline ml-1">Sign In</Link>
+          </p>
+        </div>
       </div>
     </div>
   );

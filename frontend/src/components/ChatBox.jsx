@@ -183,7 +183,7 @@ const ChatBox = ({ booking, currentUser, onClose }) => {
               <img
                 src={
                   otherParty?.photoUrl ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(otherParty?.name || 'User')}&background=7F5AF0&color=fff`
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(otherParty?.name || 'User')}&background=262830&color=f4f5f7`
                 }
                 className="w-11 h-11 rounded-2xl object-cover border border-white/10 shadow-glow-blue/10"
                 alt=""

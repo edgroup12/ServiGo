@@ -18,10 +18,10 @@ const StatusBadge = ({ status }) => {
   const Icon = config.icon;
 
   return (
-    <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border ${config.bg} ${config.color} ${config.border} ${config.shadow} text-[10px] font-black uppercase tracking-widest`}>
-      <Icon size={12} className="animate-pulse" />
+    <span className={`inline-flex w-fit items-center gap-1.5 px-3 py-1 rounded-full border ${config.bg} ${config.color} ${config.border} text-[10px] font-black uppercase tracking-widest`}>
+      <Icon size={12} />
       {status}
-    </div>
+    </span>
   );
 };
 
@@ -87,7 +87,7 @@ const RecentBookings = ({ bookings, onOpenChat, onTrackWorker, onRateBooking }) 
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-neon-blue to-neon-purple p-[1px]">
                       <div className="w-full h-full rounded-xl bg-navy-deeper flex items-center justify-center overflow-hidden">
                         <img
-                          src={booking.worker?.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(booking.worker?.name || 'W')}&background=0f172a&color=6366f1`}
+                          src={booking.worker?.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(booking.worker?.name || 'W')}&background=262830&color=f4f5f7`}
                           alt=""
                           loading="lazy"
                           decoding="async"
@@ -109,10 +109,10 @@ const RecentBookings = ({ bookings, onOpenChat, onTrackWorker, onRateBooking }) 
                   <StatusBadge status={booking.status} />
                 </td>
                 <td className="px-8 py-6">
-                  <p className="text-sm font-black text-white tracking-tighter">৳{booking.estimatedPrice}</p>
+                  <p className="text-sm font-black text-white tracking-tight">৳{Number(booking.estimatedPrice || 0).toLocaleString()}</p>
                 </td>
                 <td className="px-8 py-6 text-right">
-                  <div className="flex items-center justify-end gap-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center justify-end gap-2">
                     <button
                       onClick={() => onOpenChat?.(booking)}
                       className="p-2 bg-gradient-primary rounded-lg text-white hover:scale-105 transition-all shadow-glow-blue/20"

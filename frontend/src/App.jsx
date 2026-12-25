@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, Link, useNavigate } from 'react-router-dom';
-import { LogIn, Mail, Lock, Home as HomeIcon } from 'lucide-react';
+import { LogIn, Mail, Lock, Home as HomeIcon, ArrowRight } from 'lucide-react';
 import api from './services/api';
 import Navbar from './components/Navbar';
+import AmbientBackground from './components/AmbientBackground';
 import ToastProvider from './components/Toast';
 import LanguageProvider from './context/LanguageContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -61,70 +62,82 @@ const Login = ({ setCurrentUser }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-color)] flex items-center justify-center px-4 relative overflow-hidden selection:bg-neon-blue/30 transition-colors duration-500">
-      {/* Background Blobs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-neon-blue/20 rounded-full blur-[120px] animate-blob"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-neon-purple/20 rounded-full blur-[120px] animate-blob animation-delay-2000"></div>
-
-      <div className="glass-premium p-8 md:p-10 shadow-glow-blue/20 w-full max-w-md relative z-10 border border-[var(--glass-border)] rounded-[2.5rem]">
+    <div className="min-h-[calc(100dvh-65px)] bg-[var(--bg-color)] flex items-center justify-center px-4 py-10 relative overflow-hidden">
+      <AmbientBackground variant="hero" />
+      <div className="anim-panel auth-glass-card p-8 sm:p-10 w-full max-w-[420px] relative z-10 rounded-[2.25rem]">
         <div className="text-center mb-8">
-          <div className="w-20 h-20 bg-gradient-to-br from-neon-blue to-neon-purple rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg rotate-3 hover:rotate-0 transition-transform duration-300">
-            <LogIn className="text-[var(--text-main)]" size={32} />
+          <div className="anim-pop w-14 h-14 rounded-2xl bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] flex items-center justify-center mx-auto mb-5 shadow-lg">
+            <LogIn size={24} />
           </div>
-          <h2 className="text-3xl font-black text-[var(--text-main)] mb-2 font-poppins tracking-tighter">Welcome Back</h2>
-          <p className="text-[var(--text-main)]/50 font-bold uppercase tracking-widest text-[10px]">Login to your <span className="text-gradient">ServiGo</span> account</p>
+          <h2 className="text-4xl font-black text-[var(--text-main)] mb-2 font-poppins tracking-tight">
+            <span className="anim-mask-line"><span className="anim-mask-inner" style={{ '--delay': '80ms' }}>Welcome Back</span></span>
+          </h2>
+          <p className="text-[var(--text-muted)] font-bold text-xs tracking-wide">Sign in to your ServiGo account</p>
         </div>
 
         {error && (
-          <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl mb-6 text-sm font-bold flex items-center gap-2">
-            <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+          <div className="bg-red-500/15 border border-red-400/30 text-red-300 p-3.5 rounded-2xl mb-5 text-xs font-bold flex items-center gap-2">
+            <span className="w-1.5 h-1.5 bg-red-400 rounded-full animate-pulse shrink-0" />
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative group">
-            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-main)]/30 group-focus-within:text-neon-blue transition-colors" size={20} />
+            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <input
+              id="login-email"
+              name="email"
               type="email"
+              autoComplete="email"
               placeholder="Email address"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-blue/20 focus:border-neon-blue outline-none transition-all text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
+              className="block w-full pl-11 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
               required
             />
           </div>
 
           <div className="relative group">
-            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-main)]/30 group-focus-within:text-neon-purple transition-colors" size={20} />
+            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#60a5fa] transition-colors pointer-events-none" size={18} />
             <input
+              id="login-password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-purple/20 focus:border-neon-purple outline-none transition-all text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
+              className="block w-full pl-11 pr-14 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-full focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400/60 outline-none transition-all text-sm text-[var(--text-main)] font-bold placeholder-[var(--text-muted)]"
               required
             />
+            <button
+              type="submit"
+              disabled={loading}
+              aria-label={loading ? 'Signing In...' : 'Sign In'}
+              className="btn-liquid auth-arrow-btn group/arrow absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-60"
+            >
+              <ArrowRight size={18} className="transition-transform duration-200 group-hover/arrow:translate-x-0.5" />
+            </button>
           </div>
-          <div className="text-right">
-            <Link to="/forgot-password" className="text-xs font-bold text-neon-blue hover:underline">Forgot password?</Link>
+          <div className="text-right pr-1">
+            <Link to="/forgot-password" className="text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors">Forgot password?</Link>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-gradient-primary text-[var(--text-main)] font-black py-4 rounded-2xl shadow-glow-blue hover:opacity-90 transition-all active:scale-[0.98] uppercase tracking-widest text-sm mt-4 disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn-liquid w-full bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] font-black py-3.5 rounded-full uppercase tracking-[0.18em] text-xs mt-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? 'Signing In...' : 'Sign In'}
           </button>
         </form>
 
-        <div className="mt-8 text-center">
-          <p className="text-[var(--text-muted)] text-[10px] font-black uppercase tracking-widest">
-            Don't have an account? <Link to="/register" className="text-neon-blue hover:underline ml-1">Join ServiGo</Link>
+        <div className="mt-7 pt-5 border-t border-[var(--bento-border)] text-center">
+          <p className="text-[var(--text-muted)] text-[11px] font-bold">
+            New to ServiGo? <Link to="/register" className="text-[var(--text-main)] font-black hover:underline ml-1">Create Account</Link>
           </p>
         </div>
-
       </div>
     </div>
   );
@@ -216,20 +229,16 @@ const AppContent = () => {
   };
 
   const isDashboard = location.pathname.includes('dashboard');
+  const isHome = location.pathname === '/';
 
   return (
-    <div className={`min-h-screen selection:bg-neon-blue/30 overflow-x-hidden transition-colors duration-500 ${theme === 'dark' ? 'bg-premium-radial' : ''}`} style={theme === 'light' ? { background: 'var(--bg-radial)', backgroundColor: 'var(--bg-color)' } : {}}>
-      {/* Background Glow Blobs */}
-      <div className="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full blur-[120px] animate-blob pointer-events-none z-0" style={{ background: theme === 'dark' ? 'rgba(59,130,246,0.2)' : 'rgba(37,99,235,0.06)' }}></div>
-      <div className="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full blur-[120px] animate-blob animation-delay-2000 pointer-events-none z-0" style={{ background: theme === 'dark' ? 'rgba(139,92,246,0.2)' : 'rgba(124,58,237,0.05)' }}></div>
-      <div className="fixed top-[40%] left-[30%] w-[30%] h-[30%] rounded-full blur-[100px] animate-blob animation-delay-4000 pointer-events-none z-0" style={{ background: theme === 'dark' ? 'rgba(236,72,153,0.1)' : 'rgba(8,145,178,0.04)' }}></div>
-
-      <div className="relative z-10 flex flex-col min-h-screen">
-        {!isDashboard && <Navbar currentUser={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme} />}
-        <main className="flex-grow">
+    <div className={`min-h-dvh overflow-x-clip transition-colors duration-300 ${theme === 'dark' ? 'bg-premium-radial' : ''}`} style={theme === 'light' ? { background: 'var(--bg-radial)', backgroundColor: 'var(--bg-color)' } : {}}>
+      <div className="relative z-10 flex flex-col min-h-dvh">
+        {!isDashboard && !isHome && <Navbar currentUser={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme} />}
+        <main className="flex-grow flex flex-col">
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route path="/" element={<Home />} />
+              <Route path="/" element={<Home currentUser={currentUser} theme={theme} toggleTheme={toggleTheme} />} />
               <Route path="/login" element={<Login setCurrentUser={setCurrentUser} />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />

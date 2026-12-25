@@ -307,7 +307,7 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
                       <td className="px-8 py-6">
                         <div className="flex items-center gap-4">
                           <img
-                            src={user.photoUrl || `https://ui-avatars.com/api/?name=${user.name}&background=7F5AF0&color=fff`}
+                            src={user.photoUrl || `https://ui-avatars.com/api/?name=${user.name}&background=262830&color=f4f5f7`}
                             className="w-10 h-10 rounded-xl object-cover border border-white/10"
                             alt=""
                           />

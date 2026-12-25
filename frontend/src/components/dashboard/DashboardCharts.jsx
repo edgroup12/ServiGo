@@ -24,26 +24,26 @@ const DashboardCharts = ({ currentUser }) => {
     fetchAnalytics();
   }, [currentUser]);
 
-  // Generate dynamic line chart SVG path
-  const maxTrend = Math.max(...trends, 1); // Avoid division by zero
-  const points = trends.map((val, i) => {
-    const x = (i / 6) * 600;
-    const y = 200 - (val / maxTrend) * 150; // Scale to fit between y=50 and y=200
-    return `${x},${y}`;
+  // Pad top and bottom inside SVG viewBox so the baseline never overlaps X-axis labels
+  const maxTrend = Math.max(...trends, 1);
+  const svgPoints = trends.map((val, i) => {
+    const x = 16 + (i / 6) * 568;
+    const y = 164 - (val / maxTrend) * 124; // [40..164] inside 200px height
+    return { x, y, val };
   });
 
-  const pathD = `M${points[0]} ` + points.slice(1).map(p => `L${p}`).join(' ');
-  const areaD = `${pathD} L600,200 L0,200 Z`;
+  const pathD = `M${svgPoints[0].x},${svgPoints[0].y} ` + svgPoints.slice(1).map(p => `L${p.x},${p.y}`).join(' ');
+  const areaD = `${pathD} L${svgPoints[svgPoints.length - 1].x},164 L${svgPoints[0].x},164 Z`;
 
-  // Generate dynamic pie chart properties
+  // Acid-lime → mint → slate palette
   const colors = [
-    { stroke: '#6366f1', bg: 'bg-[#6366f1]' },
-    { stroke: '#a855f7', bg: 'bg-[#a855f7]' },
-    { stroke: '#06b6d4', bg: 'bg-[#06b6d4]' },
-    { stroke: '#10b981', bg: 'bg-[#10b981]' }
+    { stroke: '#b8ff57', bg: 'bg-[#b8ff57]' },
+    { stroke: '#64f4c8', bg: 'bg-[#64f4c8]' },
+    { stroke: '#e6e6e6', bg: 'bg-[#e6e6e6]' },
+    { stroke: '#737373', bg: 'bg-[#737373]' }
   ];
 
-  const circumference = 251; // 2 * Math.PI * 40
+  const circumference = 251;
 
   let currentOffset = 0;
   const pieCircles = categories.slice(0, 4).map((cat, i) => {
@@ -65,7 +65,6 @@ const DashboardCharts = ({ currentUser }) => {
     );
   });
 
-  // Calculate day labels (Last 7 days)
   const dayLabels = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date();
@@ -81,55 +80,89 @@ const DashboardCharts = ({ currentUser }) => {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
       {/* Line Chart */}
       <div className="glass-card p-5 sm:p-8 border-gradient-premium relative overflow-hidden group">
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex justify-between items-center mb-6">
           <div>
             <h3 className="text-xl font-black text-white font-poppins tracking-tight">Booking Trends</h3>
             <p className="text-white/60 text-xs font-bold uppercase tracking-wider mt-1">Last 7 days performance</p>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-[#6366f1] shadow-glow-blue"></span>
-              <span className="text-[10px] font-bold text-white/80 uppercase tracking-widest">Bookings</span>
-            </div>
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#b8ff57] anim-pulse-lime"></span>
+            <span className="text-[10px] font-bold text-white/80 uppercase tracking-widest">Bookings</span>
           </div>
         </div>
 
-        <div className="h-64 w-full relative flex items-end justify-between px-2">
-          {/* SVG Line Chart */}
-          <svg viewBox="0 0 600 200" className="absolute inset-0 w-full h-full p-4 overflow-visible" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#6366f1" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d={loading ? "M0,200 L600,200 Z" : areaD}
-              fill="url(#chartGradient)"
-              className="transition-all duration-1000"
-            />
-            <path
-              d={loading ? "M0,200 L600,200" : pathD}
-              fill="none"
-              stroke="#6366f1"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="transition-all duration-1000"
-            />
-          </svg>
+        <div className="h-64 w-full flex flex-col">
+          {/* Chart Plot Area (strictly separated from X-axis labels below) */}
+          <div className="flex-1 min-h-0 relative">
+            <svg viewBox="0 0 600 180" className="w-full h-full overflow-visible" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#b8ff57" stopOpacity="0.34" />
+                  <stop offset="100%" stopColor="#64f4c8" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="chartStroke" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#b8ff57" />
+                  <stop offset="100%" stopColor="#64f4c8" />
+                </linearGradient>
+              </defs>
+              {/* Subtle dashed grid rails */}
+              {[40, 102, 164].map((gy) => (
+                <line
+                  key={gy}
+                  x1="16"
+                  y1={gy}
+                  x2="584"
+                  y2={gy}
+                  stroke="currentColor"
+                  strokeOpacity="0.08"
+                  strokeDasharray="4 6"
+                  strokeWidth="1"
+                />
+              ))}
+              <path
+                d={loading ? 'M16,164 L584,164 Z' : areaD}
+                fill="url(#chartGradient)"
+                className="transition-all duration-1000"
+              />
+              <path
+                d={loading ? 'M16,164 L584,164' : pathD}
+                fill="none"
+                stroke="url(#chartStroke)"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="transition-all duration-1000"
+              />
+              {!loading && svgPoints.map((pt, idx) => (
+                pt.val > 0 ? (
+                  <circle
+                    key={idx}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="4.5"
+                    fill="#b8ff57"
+                    stroke="#141519"
+                    strokeWidth="2"
+                  />
+                ) : null
+              ))}
+            </svg>
+          </div>
 
-          {dayLabels.map((day, i) => (
-            <div key={`${day}-${i}`} className="relative z-10 text-[10px] font-black text-white/40 uppercase tracking-widest pb-2">
-              {day}
-            </div>
-          ))}
+          {/* Dedicated X-Axis Label Row (never overlapped by stroke) */}
+          <div className="pt-3 mt-1 border-t border-white/5 flex items-center justify-between px-2 shrink-0">
+            {dayLabels.map((day, i) => (
+              <span key={`${day}-${i}`} className="text-[10px] font-black text-white/45 uppercase tracking-widest">
+                {day}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Pie Chart / Distribution */}
       <div className="glass-card p-5 sm:p-8 border-gradient-premium relative overflow-hidden group">
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex justify-between items-center mb-6">
           <div>
             <h3 className="text-xl font-black text-white font-poppins tracking-tight">Category Distribution</h3>
             <p className="text-white/60 text-xs font-bold uppercase tracking-wider mt-1">Service popularity</p>
