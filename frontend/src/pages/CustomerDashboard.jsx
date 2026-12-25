@@ -16,6 +16,7 @@ import DashboardLayout from '../components/dashboard/DashboardLayout';
 import StatCard from '../components/dashboard/StatCard';
 import DashboardCharts from '../components/dashboard/DashboardCharts';
 import RecentBookings from '../components/dashboard/RecentBookings';
+import BookingDetailsModal from '../components/dashboard/BookingDetailsModal';
 import { ErrorState, LoadingState } from '../components/AsyncState';
 
 const ChatBox = lazy(() => import('../components/ChatBox'));
@@ -119,12 +120,14 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
+  const { t } = useLanguage();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState(null);
   const [trackingBooking, setTrackingBooking] = useState(null);
   const [reviewBooking, setReviewBooking] = useState(null);
+  const [detailState, setDetailState] = useState(null); // { booking, mode }
 
   const fetchBookings = useCallback(async () => {
     try {
@@ -169,7 +172,7 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
   const stats = [
     {
       icon: Calendar,
-      label: 'Total Bookings',
+      label: t('totalBookings'),
       value: bookings.length,
       trend: '+12%',
       colorClass: 'bg-neon-blue',
@@ -177,7 +180,7 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
     },
     {
       icon: CheckCircle2,
-      label: 'Completed Jobs',
+      label: t('completedJobs'),
       value: bookings.filter(b => b.status === 'completed').length,
       trend: '+5%',
       colorClass: 'bg-neon-green',
@@ -185,7 +188,7 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
     },
     {
       icon: Briefcase,
-      label: 'Active Services',
+      label: t('activeServices'),
       value: bookings.filter(b => b.status === 'confirmed').length,
       trend: '+2',
       colorClass: 'bg-neon-teal',
@@ -193,7 +196,7 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
     },
     {
       icon: ArrowUpRight,
-      label: 'Total Spent',
+      label: t('totalSpent'),
       value: `৳${bookings.filter(b => b.status === 'completed').reduce((sum, b) => sum + (b.estimatedPrice || 0), 0).toLocaleString()}`,
       trend: '+18%',
       colorClass: 'bg-neon-purple',
@@ -214,21 +217,21 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8 sm:mb-12">
         <div>
           <h1 className="text-3xl sm:text-4xl font-black text-white font-poppins tracking-tighter mb-2">
-            Welcome back, <span className="text-gradient">{currentUser.name.split(' ')[0]}</span> 👋
+            {t('welcomeBack')}, <span className="text-gradient">{currentUser.name.split(' ')[0]}</span> 👋
           </h1>
           <p className="text-white/60 font-bold text-sm tracking-wide uppercase">
-            Here's what's happening with your services today
+            {t('customerDashboardSub')}
           </p>
         </div>
 
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-4">
-          <button onClick={() => navigate('/services/all')} className="flex min-h-12 w-full items-center justify-center gap-2 px-5 py-3 sm:w-auto sm:px-6 sm:py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-sm font-bold transition-all hover:scale-105 active:scale-95 text-white/90">
-            <Plus size={18} className="text-neon-blue" />
-            New Booking
+          <button onClick={() => navigate('/services/all')} className="btn-liquid flex min-h-12 w-full items-center justify-center gap-2 px-5 py-3 sm:w-auto sm:px-6 sm:py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full text-xs font-black uppercase tracking-wider text-white/90">
+            <Plus size={16} />
+            {t('newBooking')}
           </button>
-          <button onClick={() => navigate('/services/all')} className="flex min-h-12 w-full items-center justify-center gap-2 px-5 py-3 sm:w-auto sm:px-6 sm:py-4 bg-gradient-primary shadow-glow-blue hover:opacity-90 rounded-2xl text-sm font-bold transition-all hover:scale-105 active:scale-95 text-white">
-            <Plus size={18} />
-            Explore Services
+          <button onClick={() => navigate('/services/all')} className="btn-liquid flex min-h-12 w-full items-center justify-center gap-2 px-5 py-3 sm:w-auto sm:px-6 sm:py-4 bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] rounded-full text-xs font-black uppercase tracking-wider">
+            <Plus size={16} />
+            {t('exploreServices')}
           </button>
         </div>
       </div>
@@ -254,6 +257,7 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
           onOpenChat={setActiveChat}
           onTrackWorker={setTrackingBooking}
           onRateBooking={setReviewBooking}
+          onViewDetails={(booking, mode = 'details') => setDetailState({ booking, mode })}
         />
       )}
 
@@ -306,6 +310,22 @@ const CustomerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) 
             </div>
           </div>
         </div>
+      )}
+
+      {detailState && (
+        <BookingDetailsModal
+          booking={detailState.booking}
+          initialMode={detailState.mode}
+          role="customer"
+          onClose={() => setDetailState(null)}
+          onBookingUpdated={(updated) => {
+            setBookings((prev) => prev.map((b) => (b._id === updated._id ? { ...b, ...updated } : b)));
+            setDetailState((prev) => (prev ? { ...prev, booking: { ...prev.booking, ...updated } } : null));
+          }}
+          onOpenChat={setActiveChat}
+          onTrackWorker={setTrackingBooking}
+          onRateBooking={setReviewBooking}
+        />
       )}
 
       {reviewBooking && (

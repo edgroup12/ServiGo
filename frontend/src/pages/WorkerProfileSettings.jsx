@@ -10,7 +10,8 @@ import {
   Save,
   ArrowLeft,
   CheckCircle2,
-  Grid
+  Grid,
+  ChevronDown
 } from 'lucide-react';
 import api from '../services/api';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
@@ -95,12 +96,9 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme
       };
 
       const res = await api.put(`/workers/${currentUser._id}`, payload);
-
-      // Update local storage and state
       const updatedUser = { ...currentUser, ...res.data };
       setCurrentUser(updatedUser);
       localStorage.setItem('servigo_user', JSON.stringify(updatedUser));
-
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (error) {
@@ -112,53 +110,55 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme
 
   return (
     <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme}>
-      <div className="max-w-4xl mx-auto pb-20">
+      <div className="max-w-4xl mx-auto pb-12">
         <button
+          type="button"
           onClick={() => navigate('/worker-dashboard')}
-          className="flex items-center gap-2 text-white/40 hover:text-white transition-colors mb-8 group font-bold uppercase tracking-widest text-[10px]"
+          className="btn-liquid inline-flex items-center gap-2 rounded-full border border-[var(--bento-border)] bg-[var(--bento-surface)] px-4 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)] hover:text-[var(--text-main)] mb-6"
         >
-          <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-          Back to Dashboard
+          <ArrowLeft size={14} />
+          {t('backToDashboard')}
         </button>
 
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-12">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-4xl font-black text-white font-poppins tracking-tighter mb-2">
-              Service <span className="text-gradient">Listing</span>
+            <h1 className="text-3xl sm:text-4xl font-black text-[var(--text-main)] font-poppins tracking-tight mb-1.5">
+              {t('serviceListing')} <span className="text-gradient">{t('serviceListingTail')}</span>
             </h1>
-            <p className="text-white/60 font-bold text-sm tracking-wide uppercase">
-              Publish and update the service customers can discover and book
+            <p className="text-[var(--text-muted)] font-bold text-xs uppercase tracking-[0.14em]">
+              {t('serviceListingSub')}
             </p>
           </div>
 
           {success && (
-            <div className="flex items-center gap-3 bg-neon-green/10 border border-neon-green/20 text-neon-green px-6 py-4 rounded-2xl animate-in fade-in slide-in-from-top-4 duration-500">
-              <CheckCircle2 size={20} />
-              <span className="font-bold text-sm uppercase tracking-wider">Changes saved successfully!</span>
+            <div className="inline-flex items-center gap-2.5 bg-[#b8ff57]/10 border border-[#b8ff57]/30 text-[#b8ff57] px-5 py-2.5 rounded-full text-xs font-black uppercase tracking-wider">
+              <CheckCircle2 size={16} />
+              <span>{t('profileUpdated')}</span>
             </div>
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          {/* Left Column: Basic Info */}
-          <div className="lg:col-span-2 space-y-8">
-            <div className="glass-card border-gradient-premium p-8 md:p-10">
-              <h2 className="text-xl font-black text-white font-poppins tracking-tight mb-8 flex items-center gap-3">
-                <User size={20} className="text-neon-blue" />
-                Personal Details
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <div className="rounded-[2rem] bg-[var(--bento-surface)] border border-[var(--bento-border)] shadow-[var(--glass-rim),0_20px_50px_rgba(0,0,0,0.28)] p-6 sm:p-8">
+              <h2 className="text-sm font-black text-[var(--text-main)] font-poppins uppercase tracking-[0.16em] mb-6 flex items-center gap-2.5">
+                <User size={17} className="text-[#b8ff57]" />
+                {t('personalDetails')}
               </h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Full Name</label>
+                  <label htmlFor="worker-name" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('fullName')}</label>
                   <div className="relative group">
-                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-blue transition-colors" size={18} />
+                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#b8ff57] transition-colors pointer-events-none" size={17} />
                     <input
+                      id="worker-name"
                       type="text"
                       name="name"
+                      autoComplete="name"
                       value={formData.name}
                       onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-blue focus:ring-4 focus:ring-neon-blue/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                       minLength="2"
                       maxLength="80"
                       required
@@ -167,54 +167,58 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Phone Number</label>
+                  <label htmlFor="worker-phone" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('phoneNumber')}</label>
                   <div className="relative group">
-                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-blue transition-colors" size={18} />
+                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#64f4c8] transition-colors pointer-events-none" size={17} />
                     <input
-                      type="text"
+                      id="worker-phone"
+                      type="tel"
                       name="phone"
+                      autoComplete="tel"
                       value={formData.phone}
                       onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-blue focus:ring-4 focus:ring-neon-blue/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="mt-8 space-y-2">
-                <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Professional Bio</label>
+              <div className="mt-5 space-y-2">
+                <label htmlFor="worker-bio" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('bioLabel')}</label>
                 <div className="relative group">
-                  <FileText className="absolute left-4 top-5 text-white/20 group-focus-within:text-neon-blue transition-colors" size={18} />
+                  <FileText className="absolute left-4 top-4 text-[var(--text-muted)] group-focus-within:text-[#b8ff57] transition-colors pointer-events-none" size={17} />
                   <textarea
+                    id="worker-bio"
                     name="bio"
                     value={formData.bio}
                     onChange={handleChange}
                     rows="4"
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-blue focus:ring-4 focus:ring-neon-blue/10 transition-all resize-none"
+                    className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-semibold placeholder:text-[var(--text-muted)] outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all resize-none"
                     maxLength="1000"
                     placeholder="Tell clients about your experience and expertise..."
-                  ></textarea>
+                  />
                 </div>
               </div>
             </div>
 
-            <div className="glass-card border-gradient-premium p-8 md:p-10">
-              <h2 className="text-xl font-black text-white font-poppins tracking-tight mb-8 flex items-center gap-3">
-                <Briefcase size={20} className="text-neon-purple" />
-                Service Details
+            <div className="rounded-[2rem] bg-[var(--bento-surface)] border border-[var(--bento-border)] shadow-[var(--glass-rim),0_20px_50px_rgba(0,0,0,0.28)] p-6 sm:p-8">
+              <h2 className="text-sm font-black text-[var(--text-main)] font-poppins uppercase tracking-[0.16em] mb-6 flex items-center gap-2.5">
+                <Briefcase size={17} className="text-[#64f4c8]" />
+                {t('serviceDetails')}
               </h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Price Per Hour (৳)</label>
+                  <label htmlFor="worker-price" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('pricePerHourLabel')}</label>
                   <div className="relative group">
-                    <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-purple transition-colors" size={18} />
+                    <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#b8ff57] transition-colors pointer-events-none" size={17} />
                     <input
+                      id="worker-price"
                       type="number"
                       name="pricePerHour"
                       value={formData.pricePerHour}
                       onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-purple focus:ring-4 focus:ring-neon-purple/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                       min="0"
                       max="100000"
                       required
@@ -223,31 +227,33 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Skills (comma separated)</label>
+                  <label htmlFor="worker-skills" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('skillsLabel')}</label>
                   <div className="relative group">
-                    <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-purple transition-colors" size={18} />
+                    <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#64f4c8] transition-colors pointer-events-none" size={17} />
                     <input
+                      id="worker-skills"
                       type="text"
                       name="skills"
                       value={formData.skills}
                       onChange={handleChange}
                       placeholder="Wiring, Fan Repair, etc."
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-purple focus:ring-4 focus:ring-neon-purple/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold placeholder:text-[var(--text-muted)] outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="mt-6 space-y-2">
-                <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">{t('serviceCategory')}</label>
+              <div className="mt-5 space-y-2">
+                <label htmlFor="worker-category" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('serviceCategory')}</label>
                 <div className="relative group">
-                  <Grid className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-purple transition-colors" size={18} />
+                  <Grid className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#64f4c8] transition-colors pointer-events-none" size={17} />
                   <select
+                    id="worker-category"
                     name="category"
                     value={formData.category}
                     onChange={handleChange}
                     aria-label={t('serviceCategory')}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-purple focus:ring-4 focus:ring-neon-purple/10 transition-all cursor-pointer"
+                    className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-10 text-sm text-[var(--text-main)] font-bold outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all cursor-pointer appearance-none"
                   >
                     <option value="">{t('selectCategory')}</option>
                     {categories.map((cat) => (
@@ -256,34 +262,32 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme
                       </option>
                     ))}
                   </select>
+                  <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" size={17} />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Profile Photo */}
-          <div className="space-y-8">
-            <div className="glass-card border-gradient-premium p-8">
-              <h2 className="text-lg font-black text-white font-poppins tracking-tight mb-6">Profile Photo</h2>
-
+          <div className="space-y-5">
+            <div className="rounded-[2rem] bg-[var(--bento-surface)] border border-[var(--bento-border)] shadow-[var(--glass-rim),0_20px_50px_rgba(0,0,0,0.28)] p-6">
+              <h2 className="text-sm font-black text-[var(--text-main)] font-poppins uppercase tracking-[0.16em] mb-5">{t('profilePhoto')}</h2>
               <ProfileImageUpload
                 currentUser={{ ...currentUser, name: formData.name }}
                 onUploaded={handleImageUploaded}
-                accent="purple"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-primary hover:opacity-90 text-white font-black py-5 rounded-2xl shadow-glow-blue transition-all hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-3 uppercase tracking-[0.2em] text-xs"
+              className="btn-liquid w-full bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] font-black py-4 rounded-full flex items-center justify-center gap-2.5 uppercase tracking-[0.16em] text-xs disabled:opacity-60"
             >
               {loading ? (
-                <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
+                <div className="w-4 h-4 border-2 border-current/25 border-t-current rounded-full animate-spin" />
               ) : (
                 <>
-                  <Save size={18} />
-                  Save Changes
+                  <Save size={16} />
+                  {t('saveChanges')}
                 </>
               )}
             </button>

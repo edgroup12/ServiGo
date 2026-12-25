@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../components/Toast';
+import { useLanguage } from '../context/LanguageContext';
 import {
   User,
   Phone,
@@ -13,9 +14,10 @@ import api from '../services/api';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
 import ProfileImageUpload from '../components/ProfileImageUpload';
 
-const CustomerProfileSettings = ({ currentUser, setCurrentUser }) => {
+const CustomerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [formData, setFormData] = useState({
@@ -62,11 +64,9 @@ const CustomerProfileSettings = ({ currentUser, setCurrentUser }) => {
 
     try {
       const res = await api.put(`/customers/${currentUser._id}`, formData);
-
       const updatedUser = { ...currentUser, ...res.data };
       setCurrentUser(updatedUser);
       localStorage.setItem('servigo_user', JSON.stringify(updatedUser));
-
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (error) {
@@ -77,53 +77,56 @@ const CustomerProfileSettings = ({ currentUser, setCurrentUser }) => {
   };
 
   return (
-    <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser}>
-      <div className="max-w-4xl mx-auto pb-20">
+    <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme}>
+      <div className="max-w-4xl mx-auto pb-12">
         <button
+          type="button"
           onClick={() => navigate('/customer-dashboard')}
-          className="flex items-center gap-2 text-white/40 hover:text-white transition-colors mb-8 group font-bold uppercase tracking-widest text-[10px]"
+          className="btn-liquid inline-flex items-center gap-2 rounded-full border border-[var(--bento-border)] bg-[var(--bento-surface)] px-4 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)] hover:text-[var(--text-main)] mb-6"
         >
-          <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-          Back to Dashboard
+          <ArrowLeft size={14} />
+          {t('backToDashboard')}
         </button>
 
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-12">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-4xl font-black text-white font-poppins tracking-tighter mb-2">
-              My <span className="text-gradient">Profile</span>
+            <h1 className="text-3xl sm:text-4xl font-black text-[var(--text-main)] font-poppins tracking-tight mb-1.5">
+              {t('myProfile')} <span className="text-gradient">{t('myProfileTail')}</span>
             </h1>
-            <p className="text-white/60 font-bold text-sm tracking-wide uppercase">
-              Manage your personal information and contact details
+            <p className="text-[var(--text-muted)] font-bold text-xs uppercase tracking-[0.14em]">
+              {t('manageProfileSub')}
             </p>
           </div>
 
           {success && (
-            <div className="flex items-center gap-3 bg-neon-green/10 border border-neon-green/20 text-neon-green px-6 py-4 rounded-2xl animate-in fade-in slide-in-from-top-4 duration-500">
-              <CheckCircle2 size={20} />
-              <span className="font-bold text-sm uppercase tracking-wider">Profile updated!</span>
+            <div className="inline-flex items-center gap-2.5 bg-[#b8ff57]/10 border border-[#b8ff57]/30 text-[#b8ff57] px-5 py-2.5 rounded-full text-xs font-black uppercase tracking-wider">
+              <CheckCircle2 size={16} />
+              <span>{t('profileUpdated')}</span>
             </div>
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          <div className="lg:col-span-2 space-y-8">
-            <div className="glass-card border-gradient-premium p-8 md:p-10">
-              <h2 className="text-xl font-black text-white font-poppins tracking-tight mb-8 flex items-center gap-3">
-                <User size={20} className="text-neon-blue" />
-                Account Information
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <div className="rounded-[2rem] bg-[var(--bento-surface)] border border-[var(--bento-border)] shadow-[var(--glass-rim),0_20px_50px_rgba(0,0,0,0.28)] p-6 sm:p-8">
+              <h2 className="text-sm font-black text-[var(--text-main)] font-poppins uppercase tracking-[0.16em] mb-6 flex items-center gap-2.5">
+                <User size={17} className="text-[#b8ff57]" />
+                {t('accountInfo')}
               </h2>
 
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Full Name</label>
+                  <label htmlFor="customer-name" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('fullName')}</label>
                   <div className="relative group">
-                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-blue transition-colors" size={18} />
+                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#b8ff57] transition-colors pointer-events-none" size={17} />
                     <input
+                      id="customer-name"
                       type="text"
                       name="name"
+                      autoComplete="name"
                       value={formData.name}
                       onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-blue focus:ring-4 focus:ring-neon-blue/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                       minLength="2"
                       maxLength="80"
                       required
@@ -132,31 +135,35 @@ const CustomerProfileSettings = ({ currentUser, setCurrentUser }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Phone Number</label>
+                  <label htmlFor="customer-phone" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('phoneNumber')}</label>
                   <div className="relative group">
-                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-blue transition-colors" size={18} />
+                    <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#64f4c8] transition-colors pointer-events-none" size={17} />
                     <input
-                      type="text"
+                      id="customer-phone"
+                      type="tel"
                       name="phone"
+                      autoComplete="tel"
                       value={formData.phone}
                       onChange={handleChange}
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-blue focus:ring-4 focus:ring-neon-blue/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">Default Service Address</label>
+                  <label htmlFor="customer-address" className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[0.16em] ml-1">{t('defaultAddress')}</label>
                   <div className="relative group">
-                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-blue transition-colors" size={18} />
+                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-[#64f4c8] transition-colors pointer-events-none" size={17} />
                     <input
+                      id="customer-address"
                       type="text"
                       name="address"
+                      autoComplete="street-address"
                       value={formData.address}
                       onChange={handleChange}
-                      placeholder="Enter your street address"
+                      placeholder="House, Road, Area, City"
                       maxLength="300"
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-blue focus:ring-4 focus:ring-neon-blue/10 transition-all"
+                      className="w-full bg-[var(--bento-surface-mid)] border border-[var(--bento-border)] rounded-2xl py-3.5 pl-11 pr-4 text-sm text-[var(--text-main)] font-bold placeholder:text-[var(--text-muted)] outline-none focus:border-[#b8ff57]/60 focus:ring-2 focus:ring-[#b8ff57]/20 transition-all"
                     />
                   </div>
                 </div>
@@ -164,10 +171,9 @@ const CustomerProfileSettings = ({ currentUser, setCurrentUser }) => {
             </div>
           </div>
 
-          <div className="space-y-8">
-            <div className="glass-card border-gradient-premium p-8">
-              <h2 className="text-lg font-black text-white font-poppins tracking-tight mb-6">Profile Photo</h2>
-
+          <div className="space-y-5">
+            <div className="rounded-[2rem] bg-[var(--bento-surface)] border border-[var(--bento-border)] shadow-[var(--glass-rim),0_20px_50px_rgba(0,0,0,0.28)] p-6">
+              <h2 className="text-sm font-black text-[var(--text-main)] font-poppins uppercase tracking-[0.16em] mb-5">{t('profilePhoto')}</h2>
               <ProfileImageUpload
                 currentUser={{ ...currentUser, name: formData.name }}
                 onUploaded={handleImageUploaded}
@@ -177,14 +183,14 @@ const CustomerProfileSettings = ({ currentUser, setCurrentUser }) => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-primary hover:opacity-90 text-white font-black py-5 rounded-2xl shadow-glow-blue transition-all hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-3 uppercase tracking-[0.2em] text-xs"
+              className="btn-liquid w-full bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] font-black py-4 rounded-full flex items-center justify-center gap-2.5 uppercase tracking-[0.16em] text-xs disabled:opacity-60"
             >
               {loading ? (
-                <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
+                <div className="w-4 h-4 border-2 border-current/25 border-t-current rounded-full animate-spin" />
               ) : (
                 <>
-                  <Save size={18} />
-                  Save Changes
+                  <Save size={16} />
+                  {t('saveChanges')}
                 </>
               )}
             </button>

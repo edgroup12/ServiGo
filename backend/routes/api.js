@@ -16,7 +16,37 @@ const jwt = require('jsonwebtoken');
 const { auth, adminOnly, parseBearerToken } = require('../middleware/auth');
 
 const publicRoles = new Set(['customer', 'worker']);
-const bookingStatuses = new Set(['pending', 'confirmed', 'completed', 'declined']);
+const bookingStatuses = new Set(['pending', 'confirmed', 'completed', 'declined', 'cancelled']);
+
+const parseEstimatedHours = (value) => {
+  if (value === undefined || value === null || value === '') return 2;
+  const numeric = Number(value);
+  if (!Number.isInteger(numeric) || numeric < 1 || numeric > 12) return null;
+  return numeric;
+};
+
+const findOverlappingBooking = async ({ workerId, startDate, hours, excludeBookingId = null }) => {
+  const startMs = startDate.getTime();
+  const endMs = startMs + hours * 3600000;
+  const windowStart = new Date(startMs - 12 * 3600000);
+  const windowEnd = new Date(endMs);
+  const query = {
+    worker: workerId,
+    status: { $in: ['pending', 'confirmed'] },
+    date: { $gte: windowStart, $lt: windowEnd }
+  };
+  if (excludeBookingId) query._id = { $ne: excludeBookingId };
+
+  const candidates = await Booking.find(query).select('_id date estimatedHours').lean();
+  return candidates.find((existing) => {
+    const existingStart = new Date(existing.date).getTime();
+    const existingHours = Number.isFinite(Number(existing.estimatedHours)) && Number(existing.estimatedHours) >= 1
+      ? Number(existing.estimatedHours)
+      : 2;
+    const existingEnd = existingStart + existingHours * 3600000;
+    return existingStart < endMs && startMs < existingEnd;
+  }) || null;
+};
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const accessTokenLifetime = '2h';
 
@@ -317,7 +347,7 @@ router.post('/bookings', auth, async (req, res) => {
       return res.status(403).json({ message: 'Only customers can create bookings' });
     }
 
-    const { worker, date, address, description, paymentMethod } = req.body;
+    const { worker, date, address, description, paymentMethod, estimatedHours: rawHours } = req.body;
     if (!worker || !date || !address?.trim() || !description?.trim() || !paymentMethod) {
       return res.status(400).json({ message: 'Worker, date, address, description, and payment method are required' });
     }
@@ -330,6 +360,11 @@ router.post('/bookings', auth, async (req, res) => {
     }
     if (address.trim().length > 300 || description.trim().length > 1000) {
       return res.status(400).json({ message: 'Address or description is too long' });
+    }
+
+    const estimatedHours = parseEstimatedHours(rawHours);
+    if (estimatedHours === null) {
+      return res.status(400).json({ message: 'Estimated hours must be a whole number between 1 and 12' });
     }
 
     const bookingDate = new Date(date);
@@ -346,13 +381,22 @@ router.post('/bookings', auth, async (req, res) => {
       return res.status(400).json({ message: 'This worker does not have a valid hourly rate' });
     }
 
-    const estimatedHours = 2;
+    const overlapping = await findOverlappingBooking({
+      workerId: selectedWorker._id,
+      startDate: bookingDate,
+      hours: estimatedHours
+    });
+    if (overlapping) {
+      return res.status(409).json({ message: 'This time slot overlaps with an existing booking for this professional.' });
+    }
+
     const newBooking = new Booking({
       customer: req.user.id,
       worker,
       date: bookingDate,
       address: address.trim(),
       description: description.trim(),
+      estimatedHours,
       estimatedPrice: selectedWorker.pricePerHour * estimatedHours,
       paymentMethod: 'Cash'
     });
@@ -406,11 +450,11 @@ router.get('/bookings/user/:userId', auth, async (req, res) => {
   }
 });
 
-// Update booking status
+// Update booking status (worker / admin)
 router.patch('/bookings/:id/status', auth, async (req, res) => {
   try {
     const { status } = req.body;
-    if (!bookingStatuses.has(status) || status === 'pending') {
+    if (!bookingStatuses.has(status) || status === 'pending' || status === 'cancelled') {
       return res.status(400).json({ message: 'Invalid booking status' });
     }
 
@@ -424,7 +468,8 @@ router.patch('/bookings/:id/status', auth, async (req, res) => {
       pending: new Set(['confirmed', 'declined']),
       confirmed: new Set(['completed']),
       completed: new Set(),
-      declined: new Set()
+      declined: new Set(),
+      cancelled: new Set()
     };
     if (!allowedTransitions[existingBooking.status]?.has(status)) {
       return res.status(400).json({ message: `Cannot change booking from ${existingBooking.status} to ${status}` });
@@ -471,6 +516,121 @@ router.patch('/bookings/:id/status', auth, async (req, res) => {
     }
 
     res.json(booking);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// Cancel a booking (customer owner / admin)
+router.patch('/bookings/:id/cancel', auth, async (req, res) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid booking ID' });
+    }
+    const existingBooking = await Booking.findById(req.params.id);
+    if (!existingBooking) return res.status(404).json({ message: 'Booking not found' });
+    if (req.user.role !== 'admin' && existingBooking.customer.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Only the customer who created this booking can cancel it' });
+    }
+    if (!['pending', 'confirmed'].includes(existingBooking.status)) {
+      return res.status(400).json({ message: `Cannot cancel a ${existingBooking.status} booking` });
+    }
+
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length > 300) {
+      return res.status(400).json({ message: 'Cancellation reason must be 300 characters or fewer' });
+    }
+
+    const wasConfirmed = existingBooking.status === 'confirmed';
+    existingBooking.status = 'cancelled';
+    existingBooking.cancelReason = reason;
+    const saved = await existingBooking.save();
+
+    if (wasConfirmed) {
+      try {
+        await notifyLocationLifecycle(saved._id, 'booking_cancelled');
+      } catch (lifecycleError) {
+        console.error('Unable to clear realtime location state:', lifecycleError.message);
+      }
+    }
+
+    const customer = await User.findById(saved.customer).select('name').lean();
+    await createAndPushNotification({
+      recipientId: saved.worker,
+      senderId: saved.customer,
+      type: 'booking_cancelled',
+      title: 'Booking Cancelled',
+      message: `${customer?.name || 'A customer'} cancelled a booking${reason ? `: ${reason}` : '.'}`,
+      link: '/worker-dashboard'
+    });
+
+    await saved.populate('customer', 'name photoUrl phone');
+    await saved.populate({ path: 'worker', select: 'name photoUrl category pricePerHour rating reviewCount', populate: { path: 'category' } });
+    res.json(saved);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// Reschedule a booking (customer owner / admin)
+router.patch('/bookings/:id/reschedule', auth, async (req, res) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid booking ID' });
+    }
+    const existingBooking = await Booking.findById(req.params.id);
+    if (!existingBooking) return res.status(404).json({ message: 'Booking not found' });
+    if (req.user.role !== 'admin' && existingBooking.customer.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Only the customer who created this booking can reschedule it' });
+    }
+    if (!['pending', 'confirmed'].includes(existingBooking.status)) {
+      return res.status(400).json({ message: `Cannot reschedule a ${existingBooking.status} booking` });
+    }
+
+    const nextDate = new Date(req.body?.date);
+    if (Number.isNaN(nextDate.getTime()) || nextDate <= new Date()) {
+      return res.status(400).json({ message: 'New booking date must be a valid future date' });
+    }
+
+    const nextHours = req.body?.estimatedHours !== undefined
+      ? parseEstimatedHours(req.body.estimatedHours)
+      : (existingBooking.estimatedHours || 2);
+    if (nextHours === null) {
+      return res.status(400).json({ message: 'Estimated hours must be a whole number between 1 and 12' });
+    }
+
+    const overlapping = await findOverlappingBooking({
+      workerId: existingBooking.worker,
+      startDate: nextDate,
+      hours: nextHours,
+      excludeBookingId: existingBooking._id
+    });
+    if (overlapping) {
+      return res.status(409).json({ message: 'This time slot overlaps with an existing booking for this professional.' });
+    }
+
+    const worker = await User.findById(existingBooking.worker).select('pricePerHour').lean();
+    existingBooking.date = nextDate;
+    existingBooking.estimatedHours = nextHours;
+    if (worker && Number.isFinite(worker.pricePerHour) && worker.pricePerHour >= 0) {
+      existingBooking.estimatedPrice = worker.pricePerHour * nextHours;
+    }
+    existingBooking.rescheduledAt = new Date();
+    const saved = await existingBooking.save();
+
+    const customer = await User.findById(saved.customer).select('name').lean();
+    await createAndPushNotification({
+      recipientId: saved.worker,
+      senderId: saved.customer,
+      type: 'booking_rescheduled',
+      title: 'Booking Rescheduled',
+      message: `${customer?.name || 'A customer'} rescheduled their booking to ${nextDate.toLocaleString()}.`,
+      link: '/worker-dashboard'
+    });
+
+    await saved.populate('customer', 'name photoUrl phone');
+    await saved.populate({ path: 'worker', select: 'name photoUrl category pricePerHour rating reviewCount', populate: { path: 'category' } });
+    res.json(saved);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }

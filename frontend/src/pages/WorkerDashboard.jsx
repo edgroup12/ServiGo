@@ -14,21 +14,27 @@ import {
 import api from '../services/api';
 import { format } from 'date-fns';
 import { useToast } from '../components/Toast';
+import { useLanguage } from '../context/LanguageContext';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
 import StatCard from '../components/dashboard/StatCard';
 import ChatBox from '../components/ChatBox';
 import LocationBroadcaster from '../components/dashboard/LocationBroadcaster';
 import TactileSwitch from '../components/TactileSwitch';
+import BookingDetailsModal from '../components/dashboard/BookingDetailsModal';
+import WorkerHistoryModal from '../components/dashboard/WorkerHistoryModal';
 import { ErrorState, LoadingState } from '../components/AsyncState';
 
 const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
+  const { t } = useLanguage();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState(null);
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [showFullHistory, setShowFullHistory] = useState(false);
   const [jobSearchQuery, setJobSearchQuery] = useState('');
   const [updatingBookingId, setUpdatingBookingId] = useState('');
   const [availabilityOverride, setAvailabilityOverride] = useState(null);
@@ -112,7 +118,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
   });
   const pendingRequests = visibleBookings.filter(b => b.status === 'pending');
   const activeJobs = visibleBookings.filter(b => b.status === 'confirmed');
-  const pastJobs = visibleBookings.filter(b => b.status === 'completed' || b.status === 'declined');
+  const pastJobs = visibleBookings.filter(b => ['completed', 'declined', 'cancelled'].includes(b.status));
   const allPendingRequests = bookings.filter(b => b.status === 'pending');
   const allActiveJobs = bookings.filter(b => b.status === 'confirmed');
 
@@ -147,7 +153,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
   const stats = [
     {
       icon: Briefcase,
-      label: 'Active Jobs',
+      label: t('activeJobs'),
       value: allActiveJobs.length,
       trend: '+3',
       colorClass: 'bg-neon-blue',
@@ -155,7 +161,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
     },
     {
       icon: Calendar,
-      label: 'New Requests',
+      label: t('newRequests'),
       value: allPendingRequests.length,
       trend: '+5',
       colorClass: 'bg-neon-teal',
@@ -163,7 +169,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
     },
     {
       icon: Check,
-      label: 'Completed',
+      label: t('completedJobs'),
       value: bookings.filter(b => b.status === 'completed').length,
       trend: '+12%',
       colorClass: 'bg-neon-green',
@@ -171,7 +177,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
     },
     {
       icon: DollarSign,
-      label: 'Total Earnings',
+      label: t('totalEarnings'),
       value: `৳${earnings.toLocaleString()}`,
       trend: '+24%',
       colorClass: 'bg-neon-purple',
@@ -192,10 +198,10 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8 sm:mb-12">
         <div>
           <h1 className="text-3xl sm:text-4xl font-black text-white font-poppins tracking-tighter mb-2">
-            Worker <span className="text-gradient">Portal</span>
+            {t('workerPortal')} <span className="text-gradient">{t('workerPortalTail')}</span>
           </h1>
           <p className="text-white/60 font-bold text-sm tracking-wide uppercase">
-            Manage your service requests and track your performance
+            {t('workerPortalSub')}
           </p>
         </div>
 
@@ -205,12 +211,12 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
             className="btn-liquid flex w-full sm:w-auto items-center justify-center gap-2 px-5 py-3 rounded-full text-xs font-black uppercase tracking-wider bg-[var(--bento-surface)] border border-[var(--bento-border)] text-[var(--text-main)]"
           >
             <User size={16} />
-            Profile Settings
+            {t('profileSettings')}
           </button>
           <div className="flex items-center justify-between sm:justify-start gap-3 px-4 py-2 rounded-full bg-[var(--bento-surface)] border border-[var(--bento-border)]">
             <span className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[var(--text-main)]">
               <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-[#b8ff57] anim-pulse-lime' : 'bg-white/30'}`} />
-              {isAvailable ? 'Available' : 'Offline'}
+              {isAvailable ? t('available') : t('offline')}
             </span>
             <TactileSwitch
               checked={isAvailable}
@@ -236,8 +242,8 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
           <section id="incoming-requests">
             <div className="flex items-center justify-between mb-8">
               <h2 className="text-xl font-black text-white font-poppins tracking-tight flex items-center gap-3">
-                <span className="w-2 h-2 rounded-full bg-neon-teal shadow-glow-teal animate-pulse"></span>
-                Incoming Requests
+                <span className="w-2 h-2 rounded-full bg-[#64f4c8] animate-pulse"></span>
+                {t('incomingRequests')}
               </h2>
               <span className="px-3 py-1 bg-neon-teal/10 text-neon-teal text-[10px] font-black rounded-lg uppercase tracking-widest border border-neon-teal/20">
                 {pendingRequests.length} New
@@ -247,8 +253,8 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
             {pendingRequests.length === 0 ? (
               <div className="glass-card p-12 text-center border-gradient-premium">
                 <Clock size={48} className="text-white/20 mx-auto mb-4 opacity-50" />
-                <h3 className="text-lg font-bold text-white/50 font-poppins">No new requests</h3>
-                <p className="text-xs font-bold text-white/20 uppercase tracking-widest mt-2">You're all caught up!</p>
+                <h3 className="text-lg font-bold text-white/50 font-poppins">{t('noNewRequests')}</h3>
+                <p className="text-xs font-bold text-white/25 uppercase tracking-widest mt-2">{t('allCaughtUp')}</p>
               </div>
             ) : (
               <div className="space-y-6">
@@ -278,9 +284,9 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
                         <p className="text-[10px] font-black text-white/40 uppercase tracking-widest mt-1 bg-white/5 px-2 py-1 rounded-lg border border-white/5 inline-block mb-2">{req.paymentMethod}</p>
                         <button
                           onClick={() => setActiveChat(req)}
-                          className="mt-2 p-2 bg-gradient-primary rounded-lg text-white hover:scale-105 transition-all shadow-glow-blue/20 w-full flex justify-center items-center gap-2"
+                          className="btn-liquid mt-2 p-2 bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] rounded-full w-full flex justify-center items-center gap-2"
                         >
-                          <MessageSquare size={14} /> <span className="text-[10px] font-bold uppercase tracking-widest">Chat</span>
+                          <MessageSquare size={14} /> <span className="text-[10px] font-black uppercase tracking-widest">{t('chat')}</span>
                         </button>
                       </div>
                     </div>
@@ -294,17 +300,17 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
                       <button
                         disabled={updatingBookingId === req._id}
                         onClick={() => updateBookingStatus(req._id, 'declined')}
-                        className="flex-1 py-5 text-white/40 font-black text-[10px] uppercase tracking-widest hover:bg-red-500/10 hover:text-red-400 transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex-1 py-5 text-white/50 font-black text-[10px] uppercase tracking-widest hover:bg-red-500/10 hover:text-red-400 transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <X size={16} /> Decline
+                        <X size={16} /> {t('decline')}
                       </button>
                       <div className="w-px bg-white/5"></div>
                       <button
                         disabled={updatingBookingId === req._id}
                         onClick={() => updateBookingStatus(req._id, 'confirmed')}
-                        className="flex-1 py-5 text-neon-blue font-black text-[10px] uppercase tracking-widest hover:bg-neon-blue/10 transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex-1 py-5 text-[#b8ff57] font-black text-[10px] uppercase tracking-widest hover:bg-[#b8ff57]/10 transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Check size={16} /> Accept Job
+                        <Check size={16} /> {t('acceptJob')}
                       </button>
                     </div>
                   </div>
@@ -316,12 +322,12 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
           {/* Active Jobs */}
           <section id="active-jobs">
             <h2 className="text-xl font-black text-white font-poppins tracking-tight mb-8 flex items-center gap-3">
-              <span className="w-2 h-2 rounded-full bg-neon-blue shadow-glow-blue animate-pulse"></span>
-              Current Jobs
+              <span className="w-2 h-2 rounded-full bg-[#b8ff57] anim-pulse-lime"></span>
+              {t('currentJobs')}
             </h2>
             {activeJobs.length === 0 ? (
               <div className="glass-card p-12 text-center border-gradient-premium">
-                <p className="text-xs font-bold text-white/20 uppercase tracking-widest">No active jobs at the moment</p>
+                <p className="text-xs font-bold text-white/30 uppercase tracking-widest">{t('noActiveJobs')}</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -355,9 +361,9 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
                     <button
                       disabled={updatingBookingId === job._id}
                       onClick={() => updateBookingStatus(job._id, 'completed')}
-                      className="w-full bg-gradient-primary hover:opacity-90 text-white text-[10px] font-black uppercase tracking-[0.2em] py-4 rounded-2xl shadow-glow-blue transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="btn-liquid w-full bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] text-[10px] font-black uppercase tracking-[0.2em] py-4 rounded-full disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Mark as Completed
+                      {t('markCompleted')}
                     </button>
                   </div>
                 ))}
@@ -369,55 +375,81 @@ const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) =>
         {/* Right Sidebar - History */}
         <div className="space-y-8">
           <div id="recent-history" className="glass-card border-gradient-premium p-8 sticky top-32">
-            <h2 className="text-xl font-black text-white font-poppins tracking-tight mb-8">Recent History</h2>
+            <h2 className="text-xl font-black text-white font-poppins tracking-tight mb-8">{t('recentHistory')}</h2>
 
             {pastJobs.length === 0 ? (
-              <div className="text-center py-12 text-white/20 font-bold uppercase tracking-widest text-[10px]">No activity recorded</div>
+              <div className="text-center py-12 text-white/25 font-bold uppercase tracking-widest text-[10px]">{t('noHistoryFound')}</div>
             ) : (
-              <div className="space-y-6">
-                {pastJobs.map(job => (
-                  <div key={job._id} className="pb-6 border-b border-white/5 last:border-0 last:pb-0 group">
+              <div className="space-y-5">
+                {pastJobs.slice(0, 5).map(job => (
+                  <button
+                    key={job._id}
+                    type="button"
+                    onClick={() => setSelectedBooking(job)}
+                    className="w-full text-left pb-5 border-b border-white/5 last:border-0 last:pb-0 group hover:opacity-90 transition"
+                  >
                     <div className="flex justify-between items-start mb-2">
-                      <span className="text-sm font-bold text-white group-hover:text-neon-blue transition-colors">{job.customer?.name}</span>
-                      <span className="text-sm font-black text-white tracking-tighter">৳{job.estimatedPrice}</span>
+                      <span className="text-sm font-bold text-white group-hover:text-[#b8ff57] transition-colors">{job.customer?.name}</span>
+                      <span className="text-sm font-black text-white tracking-tight">৳{Number(job.estimatedPrice || 0).toLocaleString()}</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest">{format(new Date(job.date), 'MMM dd, yyyy')}</span>
                       {job.status === 'completed' ? (
-                        <span className="text-neon-green text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md bg-neon-green/10 border border-neon-green/20">Completed</span>
+                        <span className="text-[#b8ff57] text-[9px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#b8ff57]/10 border border-[#b8ff57]/30">{t('statusCompleted')}</span>
+                      ) : job.status === 'cancelled' ? (
+                        <span className="text-zinc-400 text-[9px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-zinc-500/15 border border-zinc-500/30">{t('statusCancelled')}</span>
                       ) : (
-                        <span className="text-red-400 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md bg-red-400/10 border border-red-400/20">Declined</span>
+                        <span className="text-red-400 text-[9px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-red-500/10 border border-red-400/25">{t('statusDeclined')}</span>
                       )}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
 
             <button
               type="button"
-              onClick={() => toast('Full History is coming soon.', 'info')}
-              className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 py-3 text-[10px] font-black uppercase tracking-widest text-amber-200 hover:bg-amber-400/15 transition-all"
-              title="Full History - Coming Soon"
+              onClick={() => setShowFullHistory(true)}
+              className="btn-liquid mt-8 flex w-full items-center justify-center gap-2 rounded-full border border-[var(--bento-border)] bg-[var(--bento-surface-mid)] py-3 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-main)]"
             >
-              View Full History
-              <span className="rounded-md bg-amber-300/15 px-2 py-1 text-[8px]">Coming Soon</span>
+              {t('fullHistory')}
             </button>
           </div>
 
           {/* Quick Support Card */}
-          <div className="glass-card p-8 border-gradient-premium relative overflow-hidden bg-gradient-to-br from-neon-blue/20 to-neon-purple/20">
-            <h3 className="text-lg font-black text-white font-poppins tracking-tight mb-2">Need Help?</h3>
-            <p className="text-xs font-bold text-white/40 opacity-80 mb-6 uppercase tracking-wider">Our support team is available 24/7</p>
+          <div className="glass-card p-8 border-gradient-premium relative overflow-hidden">
+            <h3 className="text-lg font-black text-white font-poppins tracking-tight mb-2">{t('needHelp')}</h3>
+            <p className="text-xs font-bold text-white/45 mb-6 uppercase tracking-wider">{t('supportAvail')}</p>
             <button
-              onClick={() => window.location.href = 'mailto:support@servigo.com'}
-              className="px-6 py-3 bg-white text-[#0f172a] rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all"
+              type="button"
+              onClick={() => { window.location.href = 'mailto:support@servigo.com'; }}
+              className="btn-liquid px-6 py-3 bg-[var(--bento-alabaster-strong)] text-[var(--bento-ink-dark)] rounded-full text-[10px] font-black uppercase tracking-[0.16em]"
             >
-              Contact Support
+              {t('contactSupport')}
             </button>
           </div>
         </div>
       </div>
+
+      {showFullHistory && (
+        <WorkerHistoryModal
+          bookings={bookings}
+          onClose={() => setShowFullHistory(false)}
+          onSelectBooking={(job) => {
+            setShowFullHistory(false);
+            setSelectedBooking(job);
+          }}
+        />
+      )}
+
+      {selectedBooking && (
+        <BookingDetailsModal
+          booking={selectedBooking}
+          role="worker"
+          onClose={() => setSelectedBooking(null)}
+          onOpenChat={setActiveChat}
+        />
+      )}
 
       {activeChat && (
         <ChatBox
