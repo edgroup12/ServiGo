@@ -16,7 +16,8 @@ const EVENTS = Object.freeze({
     LOCATION_START: 'v1:location:start',
     LOCATION_PUBLISH: 'v1:location:publish',
     LOCATION_UPDATE: 'v1:location:update',
-    LOCATION_STOP: 'v1:location:stop'
+    LOCATION_STOP: 'v1:location:stop',
+    NOTIFICATION_NEW: 'v1:notification:new'
 });
 
 const ERROR_CODES = Object.freeze({

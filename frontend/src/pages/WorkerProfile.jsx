@@ -3,30 +3,46 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Star, MapPin, CheckCircle, Shield, ChevronLeft, ArrowRight, Info } from 'lucide-react';
 import api from '../services/api';
 import { ErrorState, LoadingState } from '../components/AsyncState';
+import { useLanguage } from '../context/LanguageContext';
 
 const WorkerProfile = () => {
+  const { t, categoryLabel } = useLanguage();
   const { workerId } = useParams();
   const navigate = useNavigate();
   const [worker, setWorker] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchWorker = async () => {
       try {
         setLoading(true);
         setError('');
-        const res = await api.get(`/workers/${workerId}`);
-        setWorker(res.data);
+        const [workerRes, reviewsRes] = await Promise.all([
+          api.get(`/workers/${workerId}`),
+          api.get(`/workers/${workerId}/reviews`).catch(() => ({ data: { reviews: [] } }))
+        ]);
+        if (!cancelled) {
+          setWorker(workerRes.data);
+          setReviews(Array.isArray(reviewsRes.data?.reviews) ? reviewsRes.data.reviews : []);
+        }
       } catch (requestError) {
-        setWorker(null);
-        setError(requestError.response?.data?.message || 'This professional could not be loaded. Check your connection and try again.');
+        if (!cancelled) {
+          setWorker(null);
+          setReviews([]);
+          setError(requestError.response?.data?.message || 'This professional could not be loaded. Check your connection and try again.');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchWorker();
+    return () => {
+      cancelled = true;
+    };
   }, [workerId, retryKey]);
 
   if (loading) return <LoadingState message="Loading professional profile..." />;
@@ -67,7 +83,7 @@ const WorkerProfile = () => {
               {worker.name}
               <CheckCircle size={22} className="text-neon-blue shadow-glow-blue" />
             </h1>
-            <p className="text-white/60 font-black uppercase tracking-widest text-xs mt-1">{worker.category?.name || 'Professional'}</p>
+            <p className="text-white/60 font-black uppercase tracking-widest text-xs mt-1">{categoryLabel(worker.category) || 'Professional'}</p>
 
             <div className="flex flex-wrap justify-center gap-4 mt-5 text-sm">
               <div className="flex items-center text-amber-500 bg-amber-500/10 px-3 py-1.5 rounded-xl font-bold border border-amber-500/10">
@@ -105,6 +121,53 @@ const WorkerProfile = () => {
               )}
             </div>
           </div>
+        </div>
+
+        <div className="glass-premium rounded-3xl border border-white/10 p-6 shadow-glow-blue/10 md:p-8 mb-8">
+          <div className="flex items-center justify-between gap-4 mb-6">
+            <h3 className="font-poppins text-xl font-black uppercase tracking-tight text-white flex items-center gap-2">
+              <Star size={20} className="text-amber-400" fill="currentColor" />
+              {t('customerReviews')}
+            </h3>
+            <span className="text-xs font-black uppercase tracking-widest text-white/40">
+              {reviews.length} {reviews.length === 1 ? 'review' : 'reviews'}
+            </span>
+          </div>
+
+          {reviews.length === 0 ? (
+            <p className="text-sm font-medium text-white/50">{t('noReviewsYet')}</p>
+          ) : (
+            <div className="space-y-4">
+              {reviews.map((review) => (
+                <article key={review._id} className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={review.customer?.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(review.customer?.name || 'Customer')}&background=7F5AF0&color=fff`}
+                        alt={review.customer?.name || 'Customer'}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-10 h-10 rounded-full object-cover border border-white/10"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-white truncate">{review.customer?.name || 'Customer'}</p>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-white/40">
+                          {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 rounded-lg border border-amber-400/20 bg-amber-400/10 px-2.5 py-1 text-amber-400 text-xs font-black shrink-0">
+                      <Star size={12} fill="currentColor" />
+                      {review.rating}
+                    </div>
+                  </div>
+                  {review.comment && (
+                    <p className="mt-3 text-sm text-white/75 leading-relaxed">{review.comment}</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="glass-premium rounded-3xl border border-white/10 p-6 shadow-glow-blue/10 md:p-8">

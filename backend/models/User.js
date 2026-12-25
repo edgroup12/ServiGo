@@ -22,7 +22,7 @@ const userSchema = new mongoose.Schema({
   profileImagePublicId: { type: String, trim: true },
   resetPasswordToken: { type: String, select: false },
   resetPasswordExpires: { type: Date, select: false }
-});
+}, { timestamps: true });
 
 // Hash password before saving
 userSchema.pre('save', async function () {

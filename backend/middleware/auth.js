@@ -2,22 +2,29 @@ const jwt = require('jsonwebtoken');
 const BlacklistedToken = require('../models/BlacklistedToken');
 const User = require('../models/User');
 
+const parseBearerToken = (header) => {
+  if (typeof header !== 'string') return '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+};
+
 const auth = async (req, res, next) => {
   try {
-    const token = req.header('Authorization')?.replace('Bearer ', '');
+    const token = parseBearerToken(req.header('Authorization'));
 
     if (!token) {
       return res.status(401).json({ message: 'No authentication token, access denied' });
     }
 
-    // Check if token is blacklisted
-    const isBlacklisted = await BlacklistedToken.findOne({ token });
+    const verified = jwt.verify(token, process.env.JWT_SECRET);
+    const [isBlacklisted, user] = await Promise.all([
+      BlacklistedToken.findOne({ token }),
+      User.findById(verified.id).select('+sessionVersion')
+    ]);
     if (isBlacklisted) {
       return res.status(401).json({ message: 'Token has been revoked. Please log in again.' });
     }
 
-    const verified = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(verified.id).select('+sessionVersion');
     const tokenSessionVersion = Number.isInteger(verified.sessionVersion) ? verified.sessionVersion : 0;
     const currentSessionVersion = user?.sessionVersion || 0;
     if (!user || tokenSessionVersion !== currentSessionVersion) {
@@ -39,4 +46,4 @@ const adminOnly = (req, res, next) => {
   }
 };
 
-module.exports = { auth, adminOnly };
+module.exports = { auth, adminOnly, parseBearerToken };

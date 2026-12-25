@@ -31,9 +31,14 @@ api.interceptors.response.use(
 
       // Auto-redirect to login on 401 (expired/invalid token)
       if (status === 401) {
-        localStorage.removeItem('servigo_user');
-        // Only redirect if not already on an auth page to avoid redirect loops
-        if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {
+        try {
+          localStorage.removeItem('servigo_user');
+        } catch {
+          // Storage can be blocked in private browsing modes.
+        }
+        const skipRedirect = Boolean(error.config?.skipAuthRedirect);
+        // Only redirect if allowed and not already on an auth page to avoid redirect loops
+        if (!skipRedirect && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {
           window.location.href = '/login';
         }
       }

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Bell, CheckCircle2, MessageSquare, AlertCircle, Clock, ExternalLink, X } from 'lucide-react';
 import api from '../../services/api';
 
-const NotificationCenter = ({ currentUser, onClose }) => {
+const NotificationCenter = ({ currentUser, onClose, onUnreadCountChange, incomingNotification }) => {
   const [notifications, setNotifications] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -14,6 +15,7 @@ const NotificationCenter = ({ currentUser, onClose }) => {
       try {
         const res = await api.get(`/notifications/${currentUser._id}`);
         setNotifications(res.data);
+        onUnreadCountChange?.(res.data.filter(n => !n.isRead).length);
         setError('');
       } catch (requestError) {
         console.error('Error fetching notifications:', requestError);
@@ -25,12 +27,28 @@ const NotificationCenter = ({ currentUser, onClose }) => {
 
     fetchNotifications();
 
-  }, [currentUser]);
+  }, [currentUser, onUnreadCountChange]);
+
+  useEffect(() => {
+    if (!incomingNotification?._id) return undefined;
+    const timer = window.setTimeout(() => {
+      setNotifications((prev) => (
+        prev.some((item) => item._id === incomingNotification._id)
+          ? prev
+          : [incomingNotification, ...prev]
+      ));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [incomingNotification]);
 
   const markAsRead = async (id) => {
     try {
       await api.patch(`/notifications/${id}/read`);
-      setNotifications(prev => prev.map(n => n._id === id ? { ...n, isRead: true } : n));
+      setNotifications(prev => {
+        const next = prev.map(n => n._id === id ? { ...n, isRead: true } : n);
+        onUnreadCountChange?.(next.filter(n => !n.isRead).length);
+        return next;
+      });
     } catch (error) {
       console.error('Error marking as read:', error);
     }
@@ -41,6 +59,7 @@ const NotificationCenter = ({ currentUser, onClose }) => {
     try {
       await api.patch(`/notifications/user/${currentUser._id}/read-all`);
       setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+      onUnreadCountChange?.(0);
     } catch (error) {
       console.error('Error marking all as read:', error);
     }
@@ -122,12 +141,16 @@ const NotificationCenter = ({ currentUser, onClose }) => {
                       {notification.message}
                     </p>
                     {notification.link && (
-                      <a
-                        href={notification.link}
+                      <Link
+                        to={notification.link}
+                        onClick={() => {
+                          if (!notification.isRead) markAsRead(notification._id);
+                          onClose?.();
+                        }}
                         className="mt-3 inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-neon-blue hover:text-white transition-colors"
                       >
                         View Details <ExternalLink size={10} />
-                      </a>
+                      </Link>
                     )}
                   </div>
                 </div>

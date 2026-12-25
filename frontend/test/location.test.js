@@ -9,7 +9,7 @@ let isTerminalLocationError;
 before(async () => {
     vite = await createServer({
         configFile: './vite.config.js',
-        server: { middlewareMode: true },
+        server: { middlewareMode: true, hmr: false, ws: false },
         appType: 'custom',
         logLevel: 'error'
     });

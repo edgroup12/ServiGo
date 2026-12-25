@@ -1,7 +1,8 @@
 import { io } from 'socket.io-client';
 
-const REALTIME_URL =
-  import.meta.env.VITE_REALTIME_URL || 'http://localhost:5002';
+const configuredRealtimeUrl = import.meta.env.VITE_REALTIME_URL?.trim();
+const REALTIME_URL = configuredRealtimeUrl
+  || (import.meta.env.DEV ? 'http://localhost:5002' : '');
 
 /**
  * Creates an authenticated Socket.IO connection to the realtime server.
@@ -13,8 +14,11 @@ const REALTIME_URL =
  * @param {string} token — JWT from localStorage (servigo_user)
  * @returns {import('socket.io-client').Socket}
  */
-export const createRealtimeSocket = (token) =>
-  io(REALTIME_URL, {
+export const createRealtimeSocket = (token) => {
+  if (!REALTIME_URL) {
+    throw new Error('VITE_REALTIME_URL is not configured for production realtime connections.');
+  }
+  return io(REALTIME_URL, {
     auth: { token },
     autoConnect: false,
     transports: ['websocket', 'polling'],
@@ -25,6 +29,7 @@ export const createRealtimeSocket = (token) =>
     randomizationFactor: 0.4,
     timeout: 10_000,
   });
+};
 
 /**
  * Reads the JWT token from localStorage.

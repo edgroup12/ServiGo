@@ -57,7 +57,13 @@ export const useCustomerLocation = (bookingId) => {
         const token = readStoredToken();
         if (!bookingId || !token) return undefined;
 
-        const socket = createRealtimeSocket(token);
+        let socket;
+        try {
+            socket = createRealtimeSocket(token);
+        } catch (socketError) {
+            setState((current) => ({ ...current, connection: 'offline', error: socketError.message }));
+            return undefined;
+        }
         const join = () => {
             emitAck(socket, EVENTS.LOCATION_JOIN, { bookingId })
                 .then((data) => {
@@ -182,7 +188,13 @@ export const useWorkerLocation = (activeBookings = []) => {
     useEffect(() => {
         const token = readStoredToken();
         if (!token) return undefined;
-        const socket = createRealtimeSocket(token);
+        let socket;
+        try {
+            socket = createRealtimeSocket(token);
+        } catch (socketError) {
+            setState((current) => ({ ...current, connection: 'offline', error: socketError.message }));
+            return undefined;
+        }
         socketRef.current = socket;
         socket.on('connect', async () => {
             setState((current) => ({ ...current, connection: 'connected' }));

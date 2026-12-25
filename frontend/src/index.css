@@ -3,10 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --neon-blue: #3b82f6;
-  --neon-purple: #8b5cf6;
-  --neon-teal: #ec4899;
-  --neon-green: #22c55e;
+  --neon-blue-rgb: 99 102 241;
+  --neon-purple-rgb: 168 85 247;
+  --neon-teal-rgb: 6 182 212;
+  --neon-green-rgb: 34 197 94;
+  --neon-blue: rgb(var(--neon-blue-rgb));
+  --neon-purple: rgb(var(--neon-purple-rgb));
+  --neon-teal: rgb(var(--neon-teal-rgb));
+  --neon-green: rgb(var(--neon-green-rgb));
   
   /* Default Dark Theme - Ultra Premium */
   --bg-color: #020617;
@@ -37,10 +41,14 @@
   --glass-border: rgba(0, 0, 0, 0.06);
   --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.04), 0 10px 40px rgba(0, 0, 0, 0.06);
   --navbar-bg: rgba(255, 255, 255, 0.85);
-  --neon-blue: #2563eb;
-  --neon-purple: #7c3aed;
-  --neon-green: #16a34a;
-  --neon-teal: #0891b2;
+  --neon-blue-rgb: 37 99 235;
+  --neon-purple-rgb: 124 58 237;
+  --neon-teal-rgb: 8 145 178;
+  --neon-green-rgb: 22 163 74;
+  --neon-blue: rgb(var(--neon-blue-rgb));
+  --neon-purple: rgb(var(--neon-purple-rgb));
+  --neon-teal: rgb(var(--neon-teal-rgb));
+  --neon-green: rgb(var(--neon-green-rgb));
   --glow-blue: rgba(37, 99, 235, 0.15);
   --glow-purple: rgba(124, 58, 237, 0.12);
 }
@@ -49,6 +57,20 @@
 /* Remaps hardcoded white-on-dark Tailwind classes to work on light backgrounds */
 
 [data-theme='light'] .text-white { color: #0f172a !important; }
+/* Preserve high-contrast white ink on solid/gradient accent surfaces in light mode */
+[data-theme='light'] .bg-gradient-primary.text-white,
+[data-theme='light'] .bg-gradient-primary .text-white,
+[data-theme='light'] .bg-neon-blue.text-white,
+[data-theme='light'] .bg-neon-purple.text-white,
+[data-theme='light'] .bg-neon-teal.text-white,
+[data-theme='light'] .bg-neon-green.text-white,
+[data-theme='light'] .bg-red-500.text-white,
+[data-theme='light'] .bg-red-600.text-white,
+[data-theme='light'] .bg-slate-950 .text-white,
+[data-theme='light'] .bg-slate-950\/85 .text-white,
+[data-theme='light'] .bg-slate-950\/90 .text-white,
+[data-theme='light'] .bg-slate-950\/95 .text-white,
+[data-theme='light'] .bg-slate-900 .text-white { color: #ffffff !important; }
 [data-theme='light'] .text-white\/10,
 [data-theme='light'] .text-white\/20 { color: #94a3b8 !important; }
 [data-theme='light'] .text-white\/30,

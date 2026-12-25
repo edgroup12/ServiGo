@@ -20,7 +20,7 @@ import ChatBox from '../components/ChatBox';
 import LocationBroadcaster from '../components/dashboard/LocationBroadcaster';
 import { ErrorState, LoadingState } from '../components/AsyncState';
 
-const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
+const WorkerDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
@@ -29,20 +29,25 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
   const [error, setError] = useState('');
   const [activeChat, setActiveChat] = useState(null);
   const [jobSearchQuery, setJobSearchQuery] = useState('');
-  const [isAvailable, setIsAvailable] = useState(currentUser?.isAvailable ?? true);
+  const [updatingBookingId, setUpdatingBookingId] = useState('');
+  const [availabilityOverride, setAvailabilityOverride] = useState(null);
+  const isAvailable = availabilityOverride ?? (currentUser?.isAvailable ?? true);
 
   const toggleAvailability = async () => {
-    const newState = !isAvailable;
-    setIsAvailable(newState);
+    const previousState = isAvailable;
+    const newState = !previousState;
+    setAvailabilityOverride(newState);
     if (setCurrentUser) setCurrentUser(prev => ({ ...prev, isAvailable: newState }));
 
     try {
       await api.patch(`/users/${currentUser._id}/availability`, { isAvailable: newState });
+      setAvailabilityOverride(null);
+      toast(newState ? 'You are now available for hire.' : 'You are now marked unavailable.', 'success');
     } catch (error) {
       console.error('Failed to update availability:', error);
-      // Revert on error
-      setIsAvailable(!newState);
-      if (setCurrentUser) setCurrentUser(prev => ({ ...prev, isAvailable: !newState }));
+      setAvailabilityOverride(null);
+      if (setCurrentUser) setCurrentUser(prev => ({ ...prev, isAvailable: previousState }));
+      toast('Failed to update availability. Please try again.', 'error');
     }
   };
 
@@ -80,13 +85,17 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
   };
 
   const updateBookingStatus = async (bookingId, status) => {
+    if (updatingBookingId === bookingId) return;
+    setUpdatingBookingId(bookingId);
     try {
       const res = await api.patch(`/bookings/${bookingId}/status`, { status });
-      setBookings(bookings.map(b => b._id === bookingId ? { ...b, status: res.data.status } : b));
+      setBookings(prev => prev.map(b => b._id === bookingId ? { ...b, status: res.data.status } : b));
       toast(`Job ${status} successfully!`, 'success');
     } catch (error) {
       console.error('Error updating status:', error);
-      toast('Failed to update status. Please check your connection and try again.', 'error');
+      toast(error.response?.data?.message || 'Failed to update status. Please check your connection and try again.', 'error');
+    } finally {
+      setUpdatingBookingId('');
     }
   };
 
@@ -107,13 +116,13 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
   const allActiveJobs = bookings.filter(b => b.status === 'confirmed');
 
   // Calculate earnings
-  const earnings = bookings.filter(b => b.status === 'completed').reduce((acc, curr) => acc + curr.estimatedPrice, 0);
+  const earnings = bookings.filter(b => b.status === 'completed').reduce((acc, curr) => acc + (curr.estimatedPrice || 0), 0);
 
   if (!currentUser) return null;
 
   if (loading) {
     return (
-      <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser}>
+      <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme}>
         <LoadingState message="Loading your portal..." />
       </DashboardLayout>
     );
@@ -121,7 +130,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
 
   if (error) {
     return (
-      <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser}>
+      <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme}>
         <ErrorState message={error} onRetry={retryFetch} />
       </DashboardLayout>
     );
@@ -173,6 +182,8 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
     <DashboardLayout
       user={currentUser}
       setCurrentUser={setCurrentUser}
+      theme={theme}
+      toggleTheme={toggleTheme}
       onSearch={setJobSearchQuery}
       searchPlaceholder="Search jobs or customers..."
     >
@@ -257,7 +268,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
                       </div>
                       <div className="text-left md:text-right">
                         <p className="text-2xl font-black text-white font-poppins">৳{req.estimatedPrice}</p>
-                        <p className="text-[10px] font-black text-white/40 uppercase tracking-widest mt-1 bg-white/5 px-2 py-1 rounded-lg border border-white/5 inline-block mb-2 block">{req.paymentMethod}</p>
+                        <p className="text-[10px] font-black text-white/40 uppercase tracking-widest mt-1 bg-white/5 px-2 py-1 rounded-lg border border-white/5 inline-block mb-2">{req.paymentMethod}</p>
                         <button
                           onClick={() => setActiveChat(req)}
                           className="mt-2 p-2 bg-gradient-primary rounded-lg text-white hover:scale-105 transition-all shadow-glow-blue/20 w-full flex justify-center items-center gap-2"
@@ -274,15 +285,17 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
 
                     <div className="flex border-t border-white/5">
                       <button
+                        disabled={updatingBookingId === req._id}
                         onClick={() => updateBookingStatus(req._id, 'declined')}
-                        className="flex-1 py-5 text-white/40 font-black text-[10px] uppercase tracking-widest hover:bg-red-500/10 hover:text-red-400 transition-all flex justify-center items-center gap-2"
+                        className="flex-1 py-5 text-white/40 font-black text-[10px] uppercase tracking-widest hover:bg-red-500/10 hover:text-red-400 transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <X size={16} /> Decline
                       </button>
                       <div className="w-px bg-white/5"></div>
                       <button
+                        disabled={updatingBookingId === req._id}
                         onClick={() => updateBookingStatus(req._id, 'confirmed')}
-                        className="flex-1 py-5 text-neon-blue font-black text-[10px] uppercase tracking-widest hover:bg-neon-blue/10 transition-all flex justify-center items-center gap-2"
+                        className="flex-1 py-5 text-neon-blue font-black text-[10px] uppercase tracking-widest hover:bg-neon-blue/10 transition-all flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Check size={16} /> Accept Job
                       </button>
@@ -328,13 +341,14 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
                       </div>
                       <div className="flex items-center gap-3 text-white/60 text-xs font-bold bg-white/5 p-3 rounded-xl border border-white/5">
                         <Clock size={14} className="text-neon-purple" />
-                        Started {format(new Date(job.date), 'hh:mm a')}
+                        Scheduled {format(new Date(job.date), 'MMM dd, hh:mm a')}
                       </div>
                     </div>
 
                     <button
+                      disabled={updatingBookingId === job._id}
                       onClick={() => updateBookingStatus(job._id, 'completed')}
-                      className="w-full bg-gradient-primary hover:opacity-90 text-white text-[10px] font-black uppercase tracking-[0.2em] py-4 rounded-2xl shadow-glow-blue transition-all hover:scale-[1.02] active:scale-95"
+                      className="w-full bg-gradient-primary hover:opacity-90 text-white text-[10px] font-black uppercase tracking-[0.2em] py-4 rounded-2xl shadow-glow-blue transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Mark as Completed
                     </button>
@@ -400,6 +414,7 @@ const WorkerDashboard = ({ currentUser, setCurrentUser }) => {
 
       {activeChat && (
         <ChatBox
+          key={activeChat._id}
           booking={activeChat}
           currentUser={currentUser}
           onClose={() => setActiveChat(null)}

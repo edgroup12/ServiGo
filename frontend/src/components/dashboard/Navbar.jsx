@@ -1,15 +1,34 @@
-import { useState, useEffect } from 'react';
-import { Search, Bell, ChevronDown, User, MoreVertical, LayoutDashboard, Settings } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Search, Bell, ChevronDown, User, MoreVertical, LayoutDashboard, Settings, Globe } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenter from './NotificationCenter';
 import api from '../../services/api';
+import { useToast } from '../Toast';
+import { useLanguage } from '../../context/LanguageContext';
+import useNotificationSocket from '../../hooks/useNotificationSocket';
 
 const Navbar = ({ user, toggleSidebar, onSearch, searchPlaceholder = 'Search dashboard...' }) => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const { language, toggleLanguage, t } = useLanguage();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
+  const [latestNotification, setLatestNotification] = useState(null);
+
+  const handleIncomingNotification = useCallback((notification) => {
+    setUnreadCount((count) => count + 1);
+    setLatestNotification(notification);
+    if (notification?.title) {
+      toast(notification.title, 'info');
+    }
+  }, [toast]);
+
+  useNotificationSocket({
+    userId: user?._id,
+    onNotification: handleIncomingNotification,
+  });
 
   const dashboardPath = user?.role === 'admin'
     ? '/admin-dashboard'
@@ -75,6 +94,17 @@ const Navbar = ({ user, toggleSidebar, onSearch, searchPlaceholder = 'Search das
       </div>
 
       <div className="flex items-center gap-2 sm:gap-4 lg:gap-6">
+        <button
+          type="button"
+          onClick={toggleLanguage}
+          className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl text-xs font-black text-[var(--text-main)] hover:text-neon-blue hover:bg-neon-blue/5 hover:border-neon-blue/30 transition-all active:scale-90 shadow-soft"
+          title={language === 'en' ? 'Switch to Bangla' : 'Switch to English'}
+          aria-label={language === 'en' ? 'Switch language to Bangla' : 'Switch language to English'}
+        >
+          <Globe size={15} className="text-neon-blue" />
+          <span>{language === 'en' ? 'বাং' : 'EN'}</span>
+        </button>
+
         <div className="relative">
           <button
             onClick={() => setShowNotifications(current => !current)}
@@ -92,6 +122,8 @@ const Navbar = ({ user, toggleSidebar, onSearch, searchPlaceholder = 'Search das
             <NotificationCenter
               currentUser={user}
               onClose={() => setShowNotifications(false)}
+              onUnreadCountChange={setUnreadCount}
+              incomingNotification={latestNotification}
             />
           )}
         </div>
@@ -124,7 +156,7 @@ const Navbar = ({ user, toggleSidebar, onSearch, searchPlaceholder = 'Search das
                 className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold text-slate-200 hover:bg-white/10"
               >
                 <LayoutDashboard size={16} className="text-neon-blue" />
-                Dashboard
+                {t('dashboard')}
               </button>
               {profilePath && (
                 <button
@@ -133,7 +165,7 @@ const Navbar = ({ user, toggleSidebar, onSearch, searchPlaceholder = 'Search das
                   className="flex w-full items-center gap-3 border-t border-slate-800 px-4 py-3 text-left text-sm font-bold text-slate-200 hover:bg-white/10"
                 >
                   <Settings size={16} className="text-neon-purple" />
-                  Profile Settings
+                  {t('profileSettings')}
                 </button>
               )}
             </div>

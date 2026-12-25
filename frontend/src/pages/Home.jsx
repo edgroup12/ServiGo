@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search, Star, Droplet, Zap, ThermometerSnowflake, Paintbrush, Hammer, Sparkles, ArrowRight } from 'lucide-react';
 import api from '../services/api';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
+import { useLanguage } from '../context/LanguageContext';
 
 const iconMap = {
   Droplet: <Droplet size={28} />,
@@ -14,6 +15,7 @@ const iconMap = {
 };
 
 const Home = () => {
+  const { t, categoryLabel } = useLanguage();
   const [categories, setCategories] = useState([]);
   const [featuredWorkers, setFeaturedWorkers] = useState([]);
   const [loading, setLoading] = useState({ categories: true, workers: true });
@@ -92,26 +94,26 @@ const Home = () => {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-neon-blue/5 rounded-full blur-3xl -z-10"></div>
 
         <h1 className="mb-5 bg-gradient-to-r from-[var(--text-main)] to-[var(--neon-purple)] bg-clip-text font-poppins text-4xl font-black leading-[1.1] tracking-tighter text-transparent sm:mb-6 sm:text-5xl md:text-6xl">
-          How can we help you <br className="md:hidden" /> today?
+          {t('heroTitle')} <br className="md:hidden" /> {t('heroTitleTail')}
         </h1>
         <p className="mx-auto mb-8 max-w-xl text-base font-medium text-[var(--text-secondary)] sm:mb-10 sm:text-lg">
-          Book trusted professionals for your home instantly.
+          {t('heroSubtitle')}
         </p>
 
         {/* Search Bar */}
         <form onSubmit={handleSearch} className="glass-premium mx-auto flex max-w-2xl items-center rounded-2xl border border-white/20 p-2 shadow-glow-blue/10">
           <Search size={20} className="ml-3 shrink-0 text-primary-start" aria-hidden="true" />
-          <label htmlFor="home-service-search" className="sr-only">Search for a service</label>
+          <label htmlFor="home-service-search" className="sr-only">{t('searchServicePlaceholder')}</label>
           <input
             id="home-service-search"
             type="search"
-            placeholder="Search for a service..."
+            placeholder={t('searchServicePlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="min-w-0 flex-grow bg-transparent px-3 py-2 font-bold text-white outline-none placeholder-white/30 sm:px-4"
           />
           <button type="submit" className="min-h-11 shrink-0 rounded-xl bg-gradient-primary px-4 py-3 text-sm font-black text-white shadow-md transition hover:opacity-90 sm:px-6">
-            Search
+            {t('search')}
           </button>
         </form>
       </div>
@@ -119,7 +121,7 @@ const Home = () => {
       {/* Categories */}
       <div id="categories" className="container mx-auto -mt-6 scroll-mt-24 px-4">
         {loading.categories ? (
-          <LoadingState message="Loading services..." compact />
+          <LoadingState message={t('loadingServices')} compact />
         ) : errors.categories ? (
           <ErrorState message={errors.categories} onRetry={() => setRetryKey(key => key + 1)} compact />
         ) : categories.length === 0 ? (
@@ -135,7 +137,7 @@ const Home = () => {
                 <div className="text-neon-blue mb-4 p-4 bg-neon-blue/5 rounded-2xl group-hover:bg-neon-blue/10 transition-colors">
                   {iconMap[cat.icon] || <Sparkles size={28} />}
                 </div>
-                <span className="font-black text-[var(--text-main)] text-[10px] uppercase tracking-widest">{cat.name}</span>
+                <span className="font-black text-[var(--text-main)] text-[10px] uppercase tracking-widest text-center">{categoryLabel(cat)}</span>
               </Link>
             ))}
           </div>
@@ -146,16 +148,16 @@ const Home = () => {
       <div className="container mx-auto px-4 mt-16">
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h2 className="text-2xl font-black text-[var(--text-main)] font-poppins tracking-tight">Top Rated Workers</h2>
-            <p className="text-[var(--text-muted)] text-[10px] font-black uppercase tracking-widest mt-1">Highly recommended professionals nearby</p>
+            <h2 className="text-2xl font-black text-[var(--text-main)] font-poppins tracking-tight">{t('topRatedWorkers')}</h2>
+            <p className="text-[var(--text-muted)] text-[10px] font-black uppercase tracking-widest mt-1">{t('topRatedSubtitle')}</p>
           </div>
           <Link to="/services/all" className="text-neon-blue font-semibold hover:opacity-80 text-sm flex items-center gap-1 transition">
-            See All <ArrowRight size={16} />
+            {t('seeAll')} <ArrowRight size={16} />
           </Link>
         </div>
 
         {loading.workers ? (
-          <LoadingState message="Loading top professionals..." compact />
+          <LoadingState message={t('loadingWorkers')} compact />
         ) : errors.workers ? (
           <ErrorState message={errors.workers} onRetry={() => setRetryKey(key => key + 1)} compact />
         ) : featuredWorkers.length === 0 ? (
@@ -175,13 +177,13 @@ const Home = () => {
                       <div className="absolute -bottom-1 -right-1 bg-accent w-5 h-5 rounded-full border-4 border-white"></div>
                     </div>
                     <div className="bg-neon-blue/10 backdrop-blur-sm text-neon-blue px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-neon-blue/10">
-                      TOP RATED
+                      {t('topRatedBadge')}
                     </div>
                   </div>
 
                   <div>
                     <h3 className="font-black text-[var(--text-main)] text-xl font-poppins tracking-tight">{worker.name || 'Service Professional'}</h3>
-                    <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-widest mt-1">{worker.category?.name || 'Service Professional'}</p>
+                    <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-widest mt-1">{categoryLabel(worker.category) || 'Service Professional'}</p>
 
                     <div className="flex items-center justify-between mt-6 pt-6 border-t border-[var(--glass-border)]">
                       <div className="flex items-center text-amber-500 bg-amber-500/10 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-amber-500/10">

@@ -219,7 +219,13 @@ const useChatSocket = ({ bookingId, currentUserId, initialMessages = [] }) => {
       return stopPolling;
     }
 
-    const socket = createRealtimeSocket(token);
+    let socket;
+    try {
+      socket = createRealtimeSocket(token);
+    } catch {
+      startPolling();
+      return stopPolling;
+    }
     socketRef.current = socket;
 
     // — Connection events —

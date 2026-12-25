@@ -1,8 +1,10 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, Link, useNavigate } from 'react-router-dom';
 import { LogIn, Mail, Lock, Home as HomeIcon } from 'lucide-react';
+import api from './services/api';
 import Navbar from './components/Navbar';
 import ToastProvider from './components/Toast';
+import LanguageProvider from './context/LanguageContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -44,16 +46,7 @@ const Login = ({ setCurrentUser }) => {
     setError('');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'Invalid credentials');
-      }
-      const data = await res.json();
+      const { data } = await api.post('/auth/login', { email, password }, { skipAuthRedirect: true });
       const userData = { ...data.user, token: data.token };
       const requestedPath = location.state?.from?.pathname;
       setCurrentUser(userData);
@@ -61,7 +54,7 @@ const Login = ({ setCurrentUser }) => {
       else if (userData.role === 'admin') navigate('/admin-dashboard', { replace: true });
       else navigate(userData.role === 'customer' ? '/customer-dashboard' : '/worker-dashboard', { replace: true });
     } catch (err) {
-      setError(err.message || 'Login failed. Please check your credentials.');
+      setError(err.response?.data?.message || err.message || 'Login failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -171,6 +164,30 @@ const AppContent = () => {
     }
   });
   const location = useLocation();
+  const hydratedRef = useRef(false);
+
+  // Hydrate full profile fields from the server once on app load.
+  useEffect(() => {
+    if (hydratedRef.current || !currentUser?.token) return undefined;
+    hydratedRef.current = true;
+    let cancelled = false;
+
+    api.get('/auth/me', { skipAuthRedirect: true })
+      .then(({ data }) => {
+        if (!cancelled && data?.user) {
+          setCurrentUser((prev) => (prev?.token ? { ...prev, ...data.user, token: prev.token } : prev));
+        }
+      })
+      .catch((error) => {
+        if (!cancelled && error.response?.status === 401) {
+          setCurrentUser(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.token]);
 
   // Persist preferences when storage is available (private modes can deny access).
   useEffect(() => {
@@ -277,9 +294,11 @@ const App = () => {
   return (
     <ErrorBoundary>
       <Router>
-        <ToastProvider>
-          <AppContent />
-        </ToastProvider>
+        <LanguageProvider>
+          <ToastProvider>
+            <AppContent />
+          </ToastProvider>
+        </LanguageProvider>
       </Router>
     </ErrorBoundary>
   );

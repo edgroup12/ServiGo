@@ -1,24 +1,47 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { User, Mail, Lock, Briefcase, ArrowRight, CheckCircle2, Phone } from "lucide-react";
+import { User, Mail, Lock, Briefcase, ArrowRight, CheckCircle2, Phone, Grid } from "lucide-react";
 import api from "../services/api";
 import { useToast } from "../components/Toast";
+import { useLanguage } from "../context/LanguageContext";
 
 export default function Register() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { t, categoryLabel } = useLanguage();
+  const [categories, setCategories] = useState([]);
   const [form, setForm] = useState({
     name: "",
     phone: "",
     email: "",
     password: "",
     role: "customer",
+    category: "",
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/categories")
+      .then((res) => {
+        if (!cancelled) setCategories(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === "role" && value !== "worker" ? { category: "" } : {}),
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -27,7 +50,16 @@ export default function Register() {
     setError("");
 
     try {
-      await api.post("/auth/register", form);
+      const payload = form.role === "worker"
+        ? form
+        : {
+          name: form.name,
+          phone: form.phone,
+          email: form.email,
+          password: form.password,
+          role: form.role,
+        };
+      await api.post("/auth/register", payload);
       toast("Account Created Successfully", "success");
       navigate("/login");
     } catch (err) {
@@ -125,6 +157,7 @@ export default function Register() {
             </div>
             <select
               name="role"
+              value={form.role}
               onChange={handleChange}
               className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-blue/20 focus:border-neon-blue outline-none transition-all text-[var(--text-main)] font-bold appearance-none cursor-pointer"
             >
@@ -132,6 +165,29 @@ export default function Register() {
               <option value="worker" className="bg-[#0f172a]">I want to provide services</option>
             </select>
           </div>
+
+          {form.role === "worker" && (
+            <div className="relative group">
+              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[var(--text-main)]/30 group-focus-within:text-neon-purple transition-colors">
+                <Grid size={18} />
+              </div>
+              <select
+                name="category"
+                value={form.category}
+                onChange={handleChange}
+                required
+                aria-label={t("serviceCategory")}
+                className="block w-full pl-12 pr-4 py-4 bg-[var(--glass-bg)] border border-[var(--glass-border)] rounded-2xl focus:ring-2 focus:ring-neon-purple/20 focus:border-neon-purple outline-none transition-all text-[var(--text-main)] font-bold appearance-none cursor-pointer"
+              >
+                <option value="" className="bg-[#0f172a]">{t("selectCategory")}</option>
+                {categories.map((cat) => (
+                  <option key={cat._id} value={cat._id} className="bg-[#0f172a]">
+                    {categoryLabel(cat)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <button
             type="submit"

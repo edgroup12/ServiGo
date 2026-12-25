@@ -25,10 +25,10 @@ module.exports = {
           deeper: '#020617',
         },
         neon: {
-          blue: '#6366f1',
-          purple: '#a855f7',
-          teal: '#06b6d4',
-          green: '#22c55e',
+          blue: 'rgb(var(--neon-blue-rgb) / <alpha-value>)',
+          purple: 'rgb(var(--neon-purple-rgb) / <alpha-value>)',
+          teal: 'rgb(var(--neon-teal-rgb) / <alpha-value>)',
+          green: 'rgb(var(--neon-green-rgb) / <alpha-value>)',
         },
       },
       boxShadow: {

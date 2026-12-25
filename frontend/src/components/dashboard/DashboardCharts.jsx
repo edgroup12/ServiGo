@@ -96,7 +96,7 @@ const DashboardCharts = ({ currentUser }) => {
 
         <div className="h-64 w-full relative flex items-end justify-between px-2">
           {/* SVG Line Chart */}
-          <svg className="absolute inset-0 w-full h-full p-4 overflow-visible" preserveAspectRatio="none">
+          <svg viewBox="0 0 600 200" className="absolute inset-0 w-full h-full p-4 overflow-visible" preserveAspectRatio="none">
             <defs>
               <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#6366f1" stopOpacity="0.5" />

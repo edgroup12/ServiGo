@@ -1,12 +1,26 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { User, LogOut, Sun, Moon } from 'lucide-react';
+import { User, LogOut, Sun, Moon, Globe } from 'lucide-react';
+import api from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 
 const Navbar = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
   const navigate = useNavigate();
+  const { language, toggleLanguage, t } = useLanguage();
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    navigate('/');
+  const handleLogout = async () => {
+    try {
+      await api.post('/auth/logout', null, { skipAuthRedirect: true });
+    } catch {
+      // Clear local session even if the network or token already failed.
+    } finally {
+      setCurrentUser(null);
+      try {
+        localStorage.removeItem('servigo_user');
+      } catch {
+        // Storage may be unavailable in private browsing modes.
+      }
+      navigate('/login');
+    }
   };
 
   return (
@@ -16,7 +30,17 @@ const Navbar = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
           <span className="text-gradient">Servi</span>
           <span>Go</span>
         </Link>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] text-xs font-black text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:bg-white/10 transition-all active:scale-95 shadow-soft"
+            title={language === 'en' ? 'Switch to Bangla' : 'Switch to English'}
+            aria-label={language === 'en' ? 'Switch language to Bangla' : 'Switch language to English'}
+          >
+            <Globe size={15} className="text-neon-blue" />
+            <span>{language === 'en' ? 'বাং' : 'EN'}</span>
+          </button>
           <button 
             onClick={toggleTheme}
             className="p-2.5 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:bg-white/10 transition-all active:scale-95 shadow-soft"
@@ -38,14 +62,15 @@ const Navbar = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
               <button 
                 onClick={handleLogout}
                 className="text-gray-500 hover:text-red-500 p-2 rounded-full transition flex items-center gap-1"
-                title="Logout"
+                title={t('logout')}
+                aria-label={t('logout')}
               >
                 <LogOut size={18} />
               </button>
             </>
           ) : (
             <Link to="/login" className="bg-gradient-primary hover:opacity-90 px-5 py-2 rounded-xl font-medium transition text-white shadow-soft">
-              Login
+              {t('login')}
             </Link>
           )}
         </div>

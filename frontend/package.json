@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "axios": "^1.16.0",
-    "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.14.0",
@@ -21,10 +20,7 @@
     "react-dom": "^19.2.5",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.14.2",
-    "react-tsparticles": "^2.12.2",
-    "socket.io-client": "^4.8.3",
-    "tailwind-merge": "^3.5.0",
-    "tsparticles-slim": "^2.12.0"
+    "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

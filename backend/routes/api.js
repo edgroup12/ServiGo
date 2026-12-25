@@ -1,21 +1,44 @@
 const express = require('express');
 const crypto = require('node:crypto');
+const mongoose = require('mongoose');
 const router = express.Router();
 const User = require('../models/User');
 const Category = require('../models/Category');
 const Booking = require('../models/Booking');
 const Message = require('../models/Message');
 const Notification = require('../models/Notification');
+const Review = require('../models/Review');
 const BlacklistedToken = require('../models/BlacklistedToken');
-const { notifyLocationLifecycle } = require('../services/realtime-lifecycle');
-const bcrypt = require('bcryptjs');
+const { notifyLocationLifecycle, notifyUserNotification } = require('../services/realtime-lifecycle');
+const { sendPasswordResetEmail } = require('../services/email');
+const { destroyImage } = require('../services/cloudinary');
 const jwt = require('jsonwebtoken');
-const { auth, adminOnly } = require('../middleware/auth');
+const { auth, adminOnly, parseBearerToken } = require('../middleware/auth');
 
 const publicRoles = new Set(['customer', 'worker']);
 const bookingStatuses = new Set(['pending', 'confirmed', 'completed', 'declined']);
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const accessTokenLifetime = '2h';
+
+const PUBLIC_WORKER_PROJECTION = 'name category bio skills pricePerHour rating reviewCount isAvailable distance photoUrl createdAt';
+
+const serializeSessionUser = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  category: user.category || null,
+  phone: user.phone || '',
+  address: user.address || '',
+  bio: user.bio || '',
+  skills: Array.isArray(user.skills) ? user.skills : [],
+  pricePerHour: user.pricePerHour ?? null,
+  isAvailable: typeof user.isAvailable === 'boolean' ? user.isAvailable : true,
+  photoUrl: user.photoUrl || '',
+  profileImagePublicId: user.profileImagePublicId || '',
+  rating: user.rating ?? 0,
+  reviewCount: user.reviewCount ?? 0
+});
 
 const canAccessUser = (requester, userId) => (
   requester.role === 'admin' || requester.id === userId
@@ -25,10 +48,33 @@ const isBookingParticipant = (booking, userId) => (
   booking.customer.toString() === userId || booking.worker.toString() === userId
 );
 
+const createAndPushNotification = async (data) => {
+  const notification = new Notification(data);
+  const saved = await notification.save();
+  try {
+    await notifyUserNotification(data.recipientId, saved);
+  } catch (notifyError) {
+    console.error('Unable to push realtime notification:', notifyError.message);
+  }
+  return saved;
+};
+
+const recalculateWorkerRating = async (workerId) => {
+  const [summary] = await Review.aggregate([
+    { $match: { worker: new mongoose.Types.ObjectId(String(workerId)) } },
+    { $group: { _id: '$worker', avgRating: { $avg: '$rating' }, count: { $sum: 1 } } }
+  ]);
+  const rating = summary ? Math.round(summary.avgRating * 10) / 10 : 0;
+  const reviewCount = summary ? summary.count : 0;
+  await User.findByIdAndUpdate(workerId, { $set: { rating, reviewCount } });
+  return { rating, reviewCount };
+};
+
 // Get all categories
 router.get('/categories', async (req, res) => {
   try {
-    const categories = await Category.find();
+    const categories = await Category.find().lean();
+    res.set('Cache-Control', 'public, max-age=300');
     res.json(categories);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -59,17 +105,20 @@ router.get('/workers', async (req, res) => {
     }
     if (available === 'true') query.isAvailable = true;
 
+    const hasMinPrice = minPrice !== undefined && String(minPrice).trim() !== '';
+    const hasMaxPrice = maxPrice !== undefined && String(maxPrice).trim() !== '';
     const parsedMinPrice = Number(minPrice);
     const parsedMaxPrice = Number(maxPrice);
-    if (minPrice !== undefined && Number.isFinite(parsedMinPrice) && parsedMinPrice >= 0) {
+    if (hasMinPrice && Number.isFinite(parsedMinPrice) && parsedMinPrice >= 0) {
       query.pricePerHour = { ...query.pricePerHour, $gte: parsedMinPrice };
     }
-    if (maxPrice !== undefined && Number.isFinite(parsedMaxPrice) && parsedMaxPrice >= 0) {
+    if (hasMaxPrice && Number.isFinite(parsedMaxPrice) && parsedMaxPrice >= 0) {
       query.pricePerHour = { ...query.pricePerHour, $lte: parsedMaxPrice };
     }
 
+    const hasMinRating = minRating !== undefined && String(minRating).trim() !== '';
     const parsedMinRating = Number(minRating);
-    if (minRating !== undefined && Number.isFinite(parsedMinRating) && parsedMinRating >= 0 && parsedMinRating <= 5) {
+    if (hasMinRating && Number.isFinite(parsedMinRating) && parsedMinRating >= 0 && parsedMinRating <= 5) {
       query.rating = { $gte: parsedMinRating };
     }
 
@@ -81,10 +130,12 @@ router.get('/workers', async (req, res) => {
     const [total, workers] = await Promise.all([
       User.countDocuments(query),
       User.find(query)
+        .select(PUBLIC_WORKER_PROJECTION)
         .populate('category')
         .sort({ rating: -1, createdAt: -1 })
         .skip(skip)
         .limit(limitNumber)
+        .lean()
     ]);
 
     res.json({
@@ -104,7 +155,13 @@ router.get('/workers', async (req, res) => {
 // Get a single worker by ID
 router.get('/workers/:id', async (req, res) => {
   try {
-    const worker = await User.findById(req.params.id).populate('category');
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid worker ID' });
+    }
+    const worker = await User.findOne({ _id: req.params.id, role: 'worker' })
+      .select(PUBLIC_WORKER_PROJECTION)
+      .populate('category')
+      .lean();
     if (!worker) return res.status(404).json({ message: 'Worker not found' });
     res.json(worker);
   } catch (error) {
@@ -164,34 +221,52 @@ router.put('/workers/:id', auth, async (req, res) => {
       delete req.body.role;
     }
 
-    const { bio, skills, pricePerHour, name, phone } = req.body;
+    const { bio, skills, pricePerHour, name, phone, category } = req.body;
     const normalizedName = typeof name === 'string' ? name.trim() : '';
-    const normalizedSkills = Array.isArray(skills)
-      ? skills.map(skill => typeof skill === 'string' ? skill.trim() : '').filter(Boolean)
-      : [];
-    const parsedPrice = Number(pricePerHour);
+    const updateFields = { name: normalizedName };
 
     if (normalizedName.length < 2 || normalizedName.length > 80) {
       return res.status(400).json({ message: 'Name must be between 2 and 80 characters' });
     }
-    if (normalizedSkills.length > 20) {
-      return res.status(400).json({ message: 'A service listing can include at most 20 skills' });
+    if (pricePerHour !== undefined) {
+      const parsedPrice = Number(pricePerHour);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000) {
+        return res.status(400).json({ message: 'Hourly price must be between 0 and 100000' });
+      }
+      updateFields.pricePerHour = parsedPrice;
     }
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 100000) {
-      return res.status(400).json({ message: 'Hourly price must be between 0 and 100000' });
+    if (skills !== undefined) {
+      const normalizedSkills = Array.isArray(skills)
+        ? skills.map(skill => typeof skill === 'string' ? skill.trim() : '').filter(Boolean)
+        : [];
+      if (normalizedSkills.length > 20) {
+        return res.status(400).json({ message: 'A service listing can include at most 20 skills' });
+      }
+      updateFields.skills = normalizedSkills;
+    }
+    if (bio !== undefined) {
+      updateFields.bio = typeof bio === 'string' ? bio.trim() : '';
+    }
+    if (phone !== undefined) {
+      updateFields.phone = typeof phone === 'string' ? phone.trim() : '';
+    }
+    if (category !== undefined && category !== '') {
+      if (category === null) {
+        updateFields.category = null;
+      } else if (!mongoose.isObjectIdOrHexString(category)) {
+        return res.status(400).json({ message: 'Invalid service category' });
+      } else {
+        const existingCategory = await Category.findById(category).select('_id').lean();
+        if (!existingCategory) {
+          return res.status(400).json({ message: 'Selected service category does not exist' });
+        }
+        updateFields.category = existingCategory._id;
+      }
     }
 
     const updatedWorker = await User.findOneAndUpdate(
       { _id: req.params.id, role: 'worker' },
-      {
-        $set: {
-          bio: typeof bio === 'string' ? bio.trim() : '',
-          skills: normalizedSkills,
-          pricePerHour: parsedPrice,
-          name: normalizedName,
-          phone: typeof phone === 'string' ? phone.trim() : ''
-        }
-      },
+      { $set: updateFields },
       { new: true, runValidators: true }
     ).populate('category');
 
@@ -285,7 +360,7 @@ router.post('/bookings', auth, async (req, res) => {
 
     // Create Notification for the worker
     const customer = await User.findById(savedBooking.customer);
-    const notification = new Notification({
+    await createAndPushNotification({
       recipientId: savedBooking.worker,
       senderId: savedBooking.customer,
       type: 'new_booking',
@@ -293,7 +368,6 @@ router.post('/bookings', auth, async (req, res) => {
       message: `You have received a new booking request from ${customer?.name || 'a customer'}.`,
       link: '/worker-dashboard'
     });
-    await notification.save();
 
     res.status(201).json(savedBooking);
   } catch (error) {
@@ -312,10 +386,21 @@ router.get('/bookings/user/:userId', auth, async (req, res) => {
 
     const query = user.role === 'customer' ? { customer: user._id } : { worker: user._id };
     const bookings = await Booking.find(query)
-      .populate('customer')
-      .populate({ path: 'worker', populate: { path: 'category' } })
-      .sort({ date: -1 });
-    res.json(bookings);
+      .populate('customer', 'name photoUrl phone')
+      .populate({ path: 'worker', select: 'name photoUrl category pricePerHour rating reviewCount', populate: { path: 'category' } })
+      .sort({ date: -1 })
+      .lean();
+
+    const bookingIds = bookings.map((booking) => booking._id);
+    const reviews = bookingIds.length > 0
+      ? await Review.find({ booking: { $in: bookingIds } }).select('booking rating comment createdAt').lean()
+      : [];
+    const reviewByBooking = new Map(reviews.map((review) => [String(review.booking), review]));
+
+    res.json(bookings.map((booking) => ({
+      ...booking,
+      review: reviewByBooking.get(String(booking._id)) || null
+    })));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -349,10 +434,12 @@ router.patch('/bookings/:id/status', auth, async (req, res) => {
     const booking = await existingBooking.save();
     await booking.populate('worker');
 
-    if (status === 'completed' || status === 'cancelled') {
-      notifyLocationLifecycle(booking._id, `booking_${status}`).catch((lifecycleError) => {
+    if (status === 'completed') {
+      try {
+        await notifyLocationLifecycle(booking._id, 'booking_completed');
+      } catch (lifecycleError) {
         console.error('Unable to clear realtime location state:', lifecycleError.message);
-      });
+      }
     }
 
     if (booking) {
@@ -372,7 +459,7 @@ router.patch('/bookings/:id/status', auth, async (req, res) => {
       }
 
       if (title && message) {
-        const notification = new Notification({
+        await createAndPushNotification({
           recipientId,
           senderId: booking.worker._id,
           type: `booking_${status}`,
@@ -380,8 +467,6 @@ router.patch('/bookings/:id/status', auth, async (req, res) => {
           message,
           link: '/customer-dashboard'
         });
-        await notification.save();
-
       }
     }
 
@@ -440,7 +525,7 @@ router.post('/messages', auth, async (req, res) => {
         ? booking.worker
         : booking.customer;
 
-      const notification = new Notification({
+      await createAndPushNotification({
         recipientId,
         senderId: savedMessage.senderId,
         type: 'new_message',
@@ -448,7 +533,6 @@ router.post('/messages', auth, async (req, res) => {
         message: `You have a new message regarding booking #${booking._id.toString().slice(-6)}`,
         link: booking.customer.toString() === recipientId.toString() ? '/customer-dashboard' : '/worker-dashboard'
       });
-      await notification.save();
 
     }
 
@@ -461,7 +545,7 @@ router.post('/messages', auth, async (req, res) => {
 // Logout User
 router.post('/auth/logout', auth, async (req, res) => {
   try {
-    const token = req.header('Authorization')?.replace('Bearer ', '');
+    const token = parseBearerToken(req.header('Authorization'));
     if (token) {
       await BlacklistedToken.create({ token });
     }
@@ -482,31 +566,35 @@ router.get('/analytics/:userId', auth, async (req, res) => {
 
     // In a real production app, we would use MongoDB aggregation.
     // For this implementation, we will fetch the bookings and calculate.
-    const query = user.role === 'customer' ? { customer: user._id } : { worker: user._id };
-    const bookings = await Booking.find(query).populate({ path: 'worker', populate: { path: 'category' } });
+    const query = user.role === 'admin'
+      ? {}
+      : user.role === 'customer'
+        ? { customer: user._id }
+        : { worker: user._id };
+    const bookings = await Booking.find(query)
+      .populate({ path: 'worker', select: 'category', populate: { path: 'category', select: 'name' } })
+      .lean();
 
-    // Calculate last 7 days trend
+    // Calculate last 7 calendar days trend (excluding future-dated bookings)
     const trends = [0, 0, 0, 0, 0, 0, 0];
-    const today = new Date();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
 
     // Category distribution
     const categoryCount = {};
     let totalBookings = 0;
 
     bookings.forEach(booking => {
-      // Trend calculation
       const bookingDate = new Date(booking.createdAt || booking.date);
-      const diffTime = Math.abs(today - bookingDate);
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-      if (diffDays < 7) {
-        // 0 is today, 6 is 6 days ago
-        // We want 0 to be 6 days ago, 6 to be today in the array
-        const index = 6 - diffDays;
-        trends[index]++;
+      if (!Number.isNaN(bookingDate.getTime())) {
+        bookingDate.setHours(0, 0, 0, 0);
+        const diffDays = Math.floor((todayStart - bookingDate) / (1000 * 60 * 60 * 24));
+        if (diffDays >= 0 && diffDays < 7) {
+          const index = 6 - diffDays;
+          trends[index]++;
+        }
       }
 
-      // Category calculation
       if (booking.worker && booking.worker.category) {
         const catName = booking.worker.category.name;
         categoryCount[catName] = (categoryCount[catName] || 0) + 1;
@@ -526,6 +614,16 @@ router.get('/analytics/:userId', auth, async (req, res) => {
 });
 
 // REAL AUTH ROUTES
+router.get('/auth/me', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).populate('category').lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json({ user: serializeSessionUser(user) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.post('/auth/register', async (req, res) => {
   try {
     const { name, email, password, role = 'customer', category, phone } = req.body;
@@ -545,6 +643,18 @@ router.post('/auth/register', async (req, res) => {
       return res.status(400).json({ message: 'Role must be customer or worker' });
     }
 
+    let resolvedCategory = null;
+    if (role === 'worker' && category) {
+      if (!mongoose.isObjectIdOrHexString(category)) {
+        return res.status(400).json({ message: 'Please select a valid service category' });
+      }
+      const existingCategory = await Category.findById(category).select('_id').lean();
+      if (!existingCategory) {
+        return res.status(400).json({ message: 'Selected service category does not exist' });
+      }
+      resolvedCategory = existingCategory._id;
+    }
+
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(400).json({ message: 'User already exists with this email' });
@@ -556,10 +666,11 @@ router.post('/auth/register', async (req, res) => {
       password,
       role,
       phone: typeof phone === 'string' ? phone.trim() : undefined,
-      category: role === 'worker' && category ? category : null
+      category: resolvedCategory
     });
 
     await newUser.save();
+    if (resolvedCategory) await newUser.populate('category');
 
     const token = jwt.sign(
       { id: newUser._id, role: newUser.role, sessionVersion: newUser.sessionVersion || 0 },
@@ -569,12 +680,7 @@ router.post('/auth/register', async (req, res) => {
 
     res.status(201).json({
       token,
-      user: {
-        _id: newUser._id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role
-      }
+      user: serializeSessionUser(newUser)
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -605,13 +711,7 @@ router.post('/auth/login', async (req, res) => {
 
     res.json({
       token,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        category: user.category
-      }
+      user: serializeSessionUser(user)
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -632,6 +732,11 @@ router.post('/auth/forgot-password', async (req, res) => {
       user.resetPasswordToken = crypto.createHash('sha256').update(resetToken).digest('hex');
       user.resetPasswordExpires = Date.now() + 15 * 60 * 1000;
       await user.save({ validateModifiedOnly: true });
+      try {
+        await sendPasswordResetEmail({ to: email, name: user.name, resetToken });
+      } catch (emailError) {
+        console.error('Unable to send password reset email:', emailError.message);
+      }
     }
 
     const response = { message: 'If an account exists for that email, password reset instructions have been created.' };
@@ -675,13 +780,15 @@ router.post('/auth/reset-password', async (req, res) => {
 // Admin Routes
 router.get('/admin/stats', auth, adminOnly, async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments();
-    const totalWorkers = await User.countDocuments({ role: 'worker' });
-    const totalCustomers = await User.countDocuments({ role: 'customer' });
-    const totalBookings = await Booking.countDocuments();
-    const totalRevenue = await Booking.aggregate([
-      { $match: { status: 'completed' } },
-      { $group: { _id: null, total: { $sum: '$estimatedPrice' } } }
+    const [totalUsers, totalWorkers, totalCustomers, totalBookings, totalRevenue] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ role: 'worker' }),
+      User.countDocuments({ role: 'customer' }),
+      Booking.countDocuments(),
+      Booking.aggregate([
+        { $match: { status: 'completed' } },
+        { $group: { _id: null, total: { $sum: '$estimatedPrice' } } }
+      ])
     ]);
 
     res.json({
@@ -756,13 +863,64 @@ router.get('/admin/bookings', auth, adminOnly, async (req, res) => {
 router.delete('/admin/users/:id', auth, adminOnly, async (req, res) => {
   try {
     const userId = req.params.id;
+    if (!mongoose.isObjectIdOrHexString(userId)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    if (req.user.id === userId) {
+      return res.status(400).json({ message: 'Admins cannot delete their own account' });
+    }
 
-    // Cascade: delete user's bookings, messages, notifications
-    await Booking.deleteMany({ $or: [{ customer: userId }, { worker: userId }] });
-    await Message.deleteMany({ senderId: userId });
-    await Notification.deleteMany({ $or: [{ recipientId: userId }, { senderId: userId }] });
+    const targetUser = await User.findById(userId).select('role profileImagePublicId').lean();
+    if (!targetUser) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    if (targetUser.role === 'admin') {
+      return res.status(403).json({ message: 'Admin accounts cannot be deleted here' });
+    }
 
-    await User.findByIdAndDelete(userId);
+    const relatedBookings = await Booking.find({
+      $or: [{ customer: userId }, { worker: userId }]
+    }).select('_id status').lean();
+    const bookingIds = relatedBookings.map((booking) => booking._id);
+    const activeBookingIds = relatedBookings
+      .filter((booking) => booking.status === 'confirmed')
+      .map((booking) => booking._id);
+
+    const reviewsByDeletedCustomer = targetUser.role === 'customer'
+      ? await Review.find({ customer: userId }).select('worker').lean()
+      : [];
+    const affectedWorkerIds = [...new Set(reviewsByDeletedCustomer.map((review) => String(review.worker)))];
+
+    await Promise.all([
+      Booking.deleteMany({ _id: { $in: bookingIds } }),
+      Message.deleteMany({
+        $or: [
+          { senderId: userId },
+          ...(bookingIds.length > 0 ? [{ bookingId: { $in: bookingIds } }] : [])
+        ]
+      }),
+      Review.deleteMany({ $or: [{ customer: userId }, { worker: userId }] }),
+      Notification.deleteMany({ $or: [{ recipientId: userId }, { senderId: userId }] }),
+      User.findByIdAndDelete(userId)
+    ]);
+
+    if (affectedWorkerIds.length > 0) {
+      await Promise.all(affectedWorkerIds.map((workerId) => recalculateWorkerRating(workerId)));
+    }
+
+    await Promise.all([
+      ...activeBookingIds.map((bookingId) => (
+        notifyLocationLifecycle(bookingId, 'booking_deleted').catch((lifecycleError) => {
+          console.error('Unable to clear realtime location state:', lifecycleError.message);
+        })
+      )),
+      targetUser.profileImagePublicId
+        ? destroyImage(targetUser.profileImagePublicId).catch((cleanupError) => {
+          console.error('Failed to delete removed user profile image:', cleanupError.message);
+        })
+        : Promise.resolve()
+    ]);
+
     res.json({ message: 'User and all associated data deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -812,6 +970,102 @@ router.patch('/notifications/user/:userId/read-all', auth, async (req, res) => {
     res.json({ message: 'All notifications marked as read' });
   } catch (error) {
     res.status(400).json({ message: error.message });
+  }
+});
+
+// Submit a review for a completed booking
+router.post('/reviews', auth, async (req, res) => {
+  try {
+    if (req.user.role !== 'customer') {
+      return res.status(403).json({ message: 'Only customers can submit reviews' });
+    }
+
+    const { bookingId, rating, comment = '' } = req.body;
+    if (!bookingId || !mongoose.isObjectIdOrHexString(bookingId)) {
+      return res.status(400).json({ message: 'A valid booking ID is required' });
+    }
+    const numericRating = Number(rating);
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+      return res.status(400).json({ message: 'Rating must be a whole number between 1 and 5' });
+    }
+    const trimmedComment = typeof comment === 'string' ? comment.trim() : '';
+    if (trimmedComment.length > 1000) {
+      return res.status(400).json({ message: 'Comment cannot exceed 1000 characters' });
+    }
+
+    const booking = await Booking.findById(bookingId).lean();
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
+    if (String(booking.customer) !== req.user.id) {
+      return res.status(403).json({ message: 'You can only review your own bookings' });
+    }
+    if (booking.status !== 'completed') {
+      return res.status(400).json({ message: 'Only completed bookings can be reviewed' });
+    }
+
+    const existing = await Review.findOne({ booking: bookingId }).select('_id').lean();
+    if (existing) {
+      return res.status(409).json({ message: 'You have already reviewed this booking' });
+    }
+
+    const review = new Review({
+      booking: booking._id,
+      customer: booking.customer,
+      worker: booking.worker,
+      rating: numericRating,
+      comment: trimmedComment
+    });
+    const savedReview = await review.save();
+    const summary = await recalculateWorkerRating(booking.worker);
+
+    await createAndPushNotification({
+      recipientId: booking.worker,
+      senderId: booking.customer,
+      type: 'new_review',
+      title: 'New Customer Review',
+      message: `You received a ${numericRating}-star review for booking #${String(booking._id).slice(-6)}.`,
+      link: '/worker-dashboard'
+    });
+
+    res.status(201).json({ review: savedReview, workerRating: summary });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: 'You have already reviewed this booking' });
+    }
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// Public reviews for a worker
+router.get('/workers/:id/reviews', async (req, res) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid worker ID' });
+    }
+    const pageNumber = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limitNumber = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
+    const skip = (pageNumber - 1) * limitNumber;
+
+    const [total, reviews] = await Promise.all([
+      Review.countDocuments({ worker: req.params.id }),
+      Review.find({ worker: req.params.id })
+        .populate('customer', 'name photoUrl')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNumber)
+        .lean()
+    ]);
+
+    res.json({
+      reviews,
+      pagination: {
+        total,
+        page: pageNumber,
+        totalPages: Math.ceil(total / limitNumber),
+        limit: limitNumber
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
   }
 });
 

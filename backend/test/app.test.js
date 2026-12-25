@@ -11,6 +11,7 @@ const BlacklistedToken = require('../models/BlacklistedToken');
 const Booking = require('../models/Booking');
 const Message = require('../models/Message');
 const Notification = require('../models/Notification');
+const Review = require('../models/Review');
 const User = require('../models/User');
 const { ConfigurationError } = require('../config');
 const { createHandler } = require('../../api');
@@ -521,5 +522,292 @@ describe('Express application smoke tests', () => {
             code: 'CONFIGURATION_INVALID',
             message: 'Server configuration is invalid'
         });
+    });
+
+    it('restricts public worker detail lookup to worker role and omits private fields', async () => {
+        const originalFindOne = User.findOne;
+        let capturedQuery;
+        let capturedProjection;
+
+        User.findOne = (query) => {
+            capturedQuery = query;
+            return {
+                select: (projection) => {
+                    capturedProjection = projection;
+                    return {
+                        populate: () => ({
+                            lean: async () => ({
+                                _id: '507f1f77bcf86cd799439055',
+                                name: 'Public Plumber',
+                                pricePerHour: 500
+                            })
+                        })
+                    };
+                }
+            };
+        };
+
+        try {
+            const invalidIdResponse = await fetch(`${baseUrl}/api/workers/not-an-object-id`);
+            assert.equal(invalidIdResponse.status, 400);
+
+            const response = await fetch(`${baseUrl}/api/workers/507f1f77bcf86cd799439055`);
+            const body = await response.json();
+
+            assert.equal(response.status, 200);
+            assert.deepEqual(capturedQuery, { _id: '507f1f77bcf86cd799439055', role: 'worker' });
+            assert.equal(capturedProjection.includes('email'), false);
+            assert.equal(capturedProjection.includes('phone'), false);
+            assert.equal(capturedProjection.includes('address'), false);
+            assert.equal(capturedProjection.includes('profileImagePublicId'), false);
+            assert.equal(body.name, 'Public Plumber');
+        } finally {
+            User.findOne = originalFindOne;
+        }
+    });
+
+    it('returns full safe session profile from GET /api/auth/me', async () => {
+        const userId = '507f1f77bcf86cd799439061';
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const originalFindById = User.findById;
+
+        BlacklistedToken.findOne = async () => null;
+        User.findById = () => ({
+            select: async () => ({ _id: userId, role: 'worker', sessionVersion: 0 }),
+            populate: () => ({
+                lean: async () => ({
+                    _id: userId,
+                    name: 'Kamal Hasan',
+                    email: 'kamal@example.com',
+                    role: 'worker',
+                    isAvailable: false,
+                    phone: '01700000000',
+                    photoUrl: 'https://res.cloudinary.com/demo/avatar.jpg',
+                    pricePerHour: 600,
+                    skills: ['Wiring'],
+                    password: 'secret-hash',
+                    sessionVersion: 0
+                })
+            })
+        });
+
+        try {
+            const token = jwt.sign({ id: userId, role: 'worker' }, process.env.JWT_SECRET);
+            const response = await fetch(`${baseUrl}/api/auth/me`, {
+                headers: { authorization: `Bearer ${token}` }
+            });
+            const body = await response.json();
+
+            assert.equal(response.status, 200);
+            assert.equal(body.user.isAvailable, false);
+            assert.equal(body.user.phone, '01700000000');
+            assert.equal(body.user.photoUrl, 'https://res.cloudinary.com/demo/avatar.jpg');
+            assert.equal(body.user.pricePerHour, 600);
+            assert.equal('password' in body.user, false);
+            assert.equal('sessionVersion' in body.user, false);
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            User.findById = originalFindById;
+        }
+    });
+
+    it('computes platform analytics for admin and excludes future-dated bookings from 7-day trend', async () => {
+        const adminId = '507f1f77bcf86cd799439071';
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const originalFindById = User.findById;
+        const originalBookingFind = Booking.find;
+        let capturedQuery;
+
+        BlacklistedToken.findOne = async () => null;
+        User.findById = async () => ({ _id: adminId, role: 'admin', sessionVersion: 0 });
+        const authFindById = User.findById;
+        User.findById = () => ({
+            select: async () => ({ _id: adminId, role: 'admin', sessionVersion: 0 }),
+            then: (resolve, reject) => authFindById().then(resolve, reject)
+        });
+        Booking.find = (query) => {
+            capturedQuery = query;
+            return {
+                populate: () => ({
+                    lean: async () => [
+                        { createdAt: new Date(), worker: { category: { name: 'Plumber' } } },
+                        { createdAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000), worker: { category: { name: 'Plumber' } } }
+                    ]
+                })
+            };
+        };
+
+        try {
+            const token = jwt.sign({ id: adminId, role: 'admin' }, process.env.JWT_SECRET);
+            const response = await fetch(`${baseUrl}/api/analytics/${adminId}`, {
+                headers: { authorization: `Bearer ${token}` }
+            });
+            const body = await response.json();
+
+            assert.equal(response.status, 200);
+            assert.deepEqual(capturedQuery, {});
+            assert.equal(body.trends[6], 1);
+            assert.equal(body.trends.reduce((sum, count) => sum + count, 0), 1);
+            assert.deepEqual(body.categoryDistribution, [{ name: 'Plumber', percentage: 100 }]);
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            User.findById = originalFindById;
+            Booking.find = originalBookingFind;
+        }
+    });
+
+    it('prevents an admin from deleting their own account', async () => {
+        const adminId = '507f1f77bcf86cd799439081';
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(adminId, 'admin');
+        BlacklistedToken.findOne = async () => null;
+
+        try {
+            const token = jwt.sign({ id: adminId, role: 'admin' }, process.env.JWT_SECRET);
+            const response = await fetch(`${baseUrl}/api/admin/users/${adminId}`, {
+                method: 'DELETE',
+                headers: { authorization: `Bearer ${token}` }
+            });
+            const body = await response.json();
+
+            assert.equal(response.status, 400);
+            assert.match(body.message, /own account/i);
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            restoreAuthenticatedUser();
+        }
+    });
+
+    it('creates a review only for a completed booking owned by the customer and updates rating', async () => {
+        const customerId = '507f1f77bcf86cd799439091';
+        const workerId = '507f1f77bcf86cd799439092';
+        const bookingId = '507f1f77bcf86cd799439093';
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const originalBookingFindById = Booking.findById;
+        const originalReviewFindOne = Review.findOne;
+        const originalReviewSave = Review.prototype.save;
+        const originalReviewAggregate = Review.aggregate;
+        const originalUserFindByIdAndUpdate = User.findByIdAndUpdate;
+        const originalNotificationSave = Notification.prototype.save;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(customerId, 'customer');
+        let ratingUpdate;
+        let savedNotification;
+
+        BlacklistedToken.findOne = async () => null;
+        Booking.findById = () => ({
+            lean: async () => ({
+                _id: bookingId,
+                customer: customerId,
+                worker: workerId,
+                status: 'completed'
+            })
+        });
+        Review.findOne = () => ({
+            select: () => ({
+                lean: async () => null
+            })
+        });
+        Review.prototype.save = async function saveReview() {
+            this._id = '507f1f77bcf86cd799439094';
+            return this;
+        };
+        Review.aggregate = async () => [{ _id: workerId, avgRating: 4.5, count: 2 }];
+        User.findByIdAndUpdate = async (_id, update) => {
+            ratingUpdate = update;
+        };
+        Notification.prototype.save = async function saveNotification() {
+            this._id = '507f1f77bcf86cd799439095';
+            savedNotification = this;
+            return this;
+        };
+
+        try {
+            const token = jwt.sign({ id: customerId, role: 'customer' }, process.env.JWT_SECRET);
+            const response = await fetch(`${baseUrl}/api/reviews`, {
+                method: 'POST',
+                headers: {
+                    authorization: `Bearer ${token}`,
+                    'content-type': 'application/json'
+                },
+                body: JSON.stringify({ bookingId, rating: 5, comment: 'Great work!' })
+            });
+            const body = await response.json();
+
+            assert.equal(response.status, 201);
+            assert.equal(body.review.rating, 5);
+            assert.deepEqual(body.workerRating, { rating: 4.5, reviewCount: 2 });
+            assert.deepEqual(ratingUpdate, { $set: { rating: 4.5, reviewCount: 2 } });
+            assert.equal(savedNotification.type, 'new_review');
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            Booking.findById = originalBookingFindById;
+            Review.findOne = originalReviewFindOne;
+            Review.prototype.save = originalReviewSave;
+            Review.aggregate = originalReviewAggregate;
+            User.findByIdAndUpdate = originalUserFindByIdAndUpdate;
+            Notification.prototype.save = originalNotificationSave;
+            restoreAuthenticatedUser();
+        }
+    });
+
+    it('rejects reviews for non-completed bookings and duplicate reviews', async () => {
+        const customerId = '507f1f77bcf86cd799439101';
+        const workerId = '507f1f77bcf86cd799439102';
+        const bookingId = '507f1f77bcf86cd799439103';
+        const originalBlacklistLookup = BlacklistedToken.findOne;
+        const originalBookingFindById = Booking.findById;
+        const originalReviewFindOne = Review.findOne;
+        const restoreAuthenticatedUser = stubAuthenticatedUser(customerId, 'customer');
+
+        BlacklistedToken.findOne = async () => null;
+
+        try {
+            const token = jwt.sign({ id: customerId, role: 'customer' }, process.env.JWT_SECRET);
+            Booking.findById = () => ({
+                lean: async () => ({
+                    _id: bookingId,
+                    customer: customerId,
+                    worker: workerId,
+                    status: 'confirmed'
+                })
+            });
+            const notCompleted = await fetch(`${baseUrl}/api/reviews`, {
+                method: 'POST',
+                headers: {
+                    authorization: `Bearer ${token}`,
+                    'content-type': 'application/json'
+                },
+                body: JSON.stringify({ bookingId, rating: 4 })
+            });
+            assert.equal(notCompleted.status, 400);
+
+            Booking.findById = () => ({
+                lean: async () => ({
+                    _id: bookingId,
+                    customer: customerId,
+                    worker: workerId,
+                    status: 'completed'
+                })
+            });
+            Review.findOne = () => ({
+                select: () => ({
+                    lean: async () => ({ _id: '507f1f77bcf86cd799439104' })
+                })
+            });
+            const duplicate = await fetch(`${baseUrl}/api/reviews`, {
+                method: 'POST',
+                headers: {
+                    authorization: `Bearer ${token}`,
+                    'content-type': 'application/json'
+                },
+                body: JSON.stringify({ bookingId, rating: 4 })
+            });
+            assert.equal(duplicate.status, 409);
+        } finally {
+            BlacklistedToken.findOne = originalBlacklistLookup;
+            Booking.findById = originalBookingFindById;
+            Review.findOne = originalReviewFindOne;
+            restoreAuthenticatedUser();
+        }
     });
 });

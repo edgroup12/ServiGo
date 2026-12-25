@@ -19,18 +19,24 @@ app.use(helmet({
     contentSecurityPolicy: false,
 }));
 
-const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
+const parseAllowedOrigins = (value) => String(value || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+const configuredOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
+const allowedOrigins = configuredOrigins.length > 0
+    ? configuredOrigins
     : ['http://localhost:5173', 'http://localhost:4173'];
 
 app.use(cors({
     origin: process.env.NODE_ENV === 'production'
-        ? (process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : false)
+        ? (configuredOrigins.length > 0 ? configuredOrigins : false)
         : allowedOrigins,
     credentials: true
 }));
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => {
     res.status(200).json({
@@ -80,7 +86,7 @@ app.use((err, req, res, next) => {
     }
 
     if (err.code === 11000) {
-        const field = Object.keys(err.keyValue)[0];
+        const field = err.keyValue ? Object.keys(err.keyValue)[0] : 'Record';
         return res.status(409).json({ success: false, message: `${field} already exists` });
     }
 

@@ -12,7 +12,7 @@ const notificationSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['new_booking', 'booking_confirmed', 'booking_completed', 'booking_declined', 'new_message', 'system_alert'],
+    enum: ['new_booking', 'booking_confirmed', 'booking_completed', 'booking_declined', 'new_message', 'new_review', 'system_alert'],
     required: true
   },
   title: {

@@ -143,6 +143,14 @@ const ChatBox = ({ booking, currentUser, onClose }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // ── Send handler ──────────────────────────────────────────────────────────
 
   const handleSubmit = async (e) => {
@@ -158,6 +166,12 @@ const ChatBox = ({ booking, currentUser, onClose }) => {
   return (
     <div
       id="chatbox-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Chat with ${otherParty?.name || 'User'}`}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-2 backdrop-blur-sm animate-in fade-in duration-300 sm:p-4"
     >
       <div className="glass-premium flex h-[min(92dvh,620px)] w-full max-w-lg flex-col overflow-hidden rounded-[1.75rem] border-white/10 shadow-glow-blue/20 animate-in zoom-in-95 duration-300 sm:rounded-[2.5rem]">

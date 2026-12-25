@@ -3,15 +3,17 @@ import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { Star, MapPin, Filter, Search, ChevronLeft } from 'lucide-react';
 import api from '../services/api';
 import { EmptyState, ErrorState, LoadingState } from '../components/AsyncState';
+import { useLanguage } from '../context/LanguageContext';
 
 const WorkerList = () => {
+  const { t, categoryLabel } = useLanguage();
   const { categoryId } = useParams();
   const [searchParams] = useSearchParams();
   const searchFromUrl = searchParams.get('search') || '';
 
   const [workers, setWorkers] = useState([]);
   const [searchQuery, setSearchQuery] = useState(searchFromUrl);
-  const [categoryName, setCategoryName] = useState('All Services');
+  const [activeCategory, setActiveCategory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
@@ -24,7 +26,7 @@ const WorkerList = () => {
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
 
-  const fetchWorkers = useCallback(async () => {
+  const fetchWorkers = useCallback(async (signal) => {
     try {
       setLoading(true);
       setError('');
@@ -40,26 +42,31 @@ const WorkerList = () => {
       };
 
       if (categoryId && categoryId !== 'all') {
-        const catRes = await api.get('/categories');
+        const catRes = await api.get('/categories', { signal });
         const cat = catRes.data.find(c => c._id === categoryId);
-        setCategoryName(cat?.name || 'Services');
+        setActiveCategory(cat || null);
       } else {
-        setCategoryName('All Services');
+        setActiveCategory(null);
       }
 
-      const res = await api.get('/workers', { params });
+      const res = await api.get('/workers', { params, signal });
       setWorkers(res.data.workers || []);
       setPagination(res.data.pagination || { total: 0, totalPages: 0 });
     } catch (requestError) {
+      if (signal?.aborted || requestError.code === 'ERR_CANCELED') return;
       setError(requestError.response?.data?.message || 'Professionals could not be loaded. Check your connection and try again.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [categoryId, maxPrice, minPrice, minRating, onlyAvailable, page, searchQuery]);
 
   useEffect(() => {
-    const request = window.setTimeout(fetchWorkers, 300);
-    return () => window.clearTimeout(request);
+    const controller = new AbortController();
+    const request = window.setTimeout(() => fetchWorkers(controller.signal), 300);
+    return () => {
+      window.clearTimeout(request);
+      controller.abort();
+    };
   }, [fetchWorkers]);
 
   const retryFetch = () => {
@@ -88,7 +95,7 @@ const WorkerList = () => {
 
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
             <div>
-              <h1 className="text-3xl font-black text-white font-poppins tracking-tighter">{categoryName}</h1>
+              <h1 className="text-3xl font-black text-white font-poppins tracking-tighter">{activeCategory ? categoryLabel(activeCategory) : t('allServices')}</h1>
               <p className="text-white/60 mt-1.5 text-xs font-bold uppercase tracking-wide">Found {pagination.total} premium professionals</p>
             </div>
 
@@ -216,7 +223,7 @@ const WorkerList = () => {
                       </span>
                     </div>
                     <h3 className="font-black text-white text-xl font-poppins tracking-tight">{worker.name}</h3>
-                    <p className="text-xs font-bold text-white/60 uppercase tracking-widest mb-4">{worker.category?.name || 'Service Professional'}</p>
+                    <p className="text-xs font-bold text-white/60 uppercase tracking-widest mb-4">{categoryLabel(worker.category) || 'Service Professional'}</p>
                     <div className="flex items-center text-[10px] font-black text-white/40 uppercase tracking-widest mb-4 bg-white/5 inline-flex px-3 py-1.5 rounded-lg border border-white/5">
                       <MapPin size={14} className="mr-1.5 text-neon-blue" />
                       {Number.isFinite(worker.distance) ? `${worker.distance} km away` : 'Location available on request'}

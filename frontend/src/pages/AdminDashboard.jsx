@@ -22,6 +22,7 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
   const { toast } = useToast();
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
+  const [usersTotal, setUsersTotal] = useState(0);
   const [chartData, setChartData] = useState([]);
   const [categoryDistribution, setCategoryDistribution] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +42,9 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
       ]);
       setError('');
       setStats(statsRes.data);
-      setUsers(usersRes.data.users || usersRes.data);
+      const loadedUsers = usersRes.data.users || usersRes.data;
+      setUsers(loadedUsers);
+      setUsersTotal(usersRes.data.pagination?.total ?? loadedUsers.length);
       setChartData(analyticsRes.data?.trends || []);
       setCategoryDistribution(analyticsRes.data?.categoryDistribution || []);
     } catch (requestError) {
@@ -75,12 +78,19 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
   };
 
   const handleDeleteUser = async (id) => {
+    if (id === currentUser._id) {
+      toast('You cannot delete your own admin account.', 'warning');
+      return;
+    }
     if (window.confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
       try {
         await api.delete(`/admin/users/${id}`);
-        setUsers(users.filter(u => u._id !== id));
-      } catch {
-        toast('Failed to delete user', 'error');
+        setUsers(prev => prev.filter(u => u._id !== id));
+        setUsersTotal(prev => Math.max(0, prev - 1));
+        setStats(prev => prev ? { ...prev, totalUsers: Math.max(0, prev.totalUsers - 1) } : prev);
+        toast('User deleted successfully.', 'success');
+      } catch (deleteError) {
+        toast(deleteError.response?.data?.message || 'Failed to delete user', 'error');
       }
     }
   };
@@ -108,8 +118,17 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
     { icon: DollarSign, label: 'Revenue', value: `৳${stats?.totalRevenue?.toLocaleString()}`, colorClass: 'bg-neon-green', trend: '+24%' },
   ];
 
+  const maxTrend = Math.max(...chartData, 1);
   const displayChartData = chartData.length > 0
-    ? chartData.map((val, i) => ({ name: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i] || `D${i + 1}`, val: Math.min(val, 100) }))
+    ? chartData.map((val, i) => {
+        const d = new Date();
+        d.setDate(d.getDate() - (chartData.length - 1 - i));
+        return {
+          name: d.toLocaleDateString('en-US', { weekday: 'short' }),
+          count: val,
+          heightPct: val > 0 ? Math.max(12, Math.round((val / maxTrend) * 100)) : 4
+        };
+      })
     : [];
 
   if (error) {
@@ -176,14 +195,14 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
                 {/* Custom CSS Bar Chart */}
                 <div className="h-[250px] flex items-end justify-between gap-2 px-2 mt-12">
                   {displayChartData.map((data, i) => (
-                    <div key={i} className="flex-grow flex flex-col items-center group">
-                      <div className="w-full relative">
+                    <div key={`${data.name}-${i}`} className="flex-grow flex h-full flex-col justify-end items-center group">
+                      <div className="w-full h-full flex items-end relative">
                         <div
-                          className="w-full bg-gradient-to-t from-neon-blue/20 to-neon-blue rounded-t-xl transition-all duration-700 group-hover:shadow-glow-blue group-hover:opacity-100 opacity-80"
-                          style={{ height: `${data.val}%` }}
+                          className="w-full bg-gradient-to-t from-neon-blue/20 to-neon-blue rounded-t-xl transition-all duration-700 group-hover:shadow-glow-blue group-hover:opacity-100 opacity-80 relative"
+                          style={{ height: `${data.heightPct}%` }}
                         >
-                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-neon-blue text-white text-[10px] font-black px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity">
-                            {data.val}%
+                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-neon-blue text-white text-[10px] font-black px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                            {data.count}
                           </div>
                         </div>
                       </div>
@@ -224,7 +243,7 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
             <div className="p-8 border-b border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div>
                 <h3 className="text-xl font-black text-white uppercase tracking-tighter">User Directory</h3>
-                <p className="text-white/40 text-[10px] font-black uppercase tracking-widest mt-1">Managing {users.length} registered members</p>
+                <p className="text-white/40 text-[10px] font-black uppercase tracking-widest mt-1">Showing {users.length} of {usersTotal} registered members</p>
               </div>
               <div className="flex w-full items-center gap-3 md:w-auto md:gap-4">
                 <div className="relative flex-1 md:flex-none">
@@ -325,7 +344,10 @@ const AdminDashboard = ({ currentUser, setCurrentUser, theme, toggleTheme }) => 
                           </button>
                           <button
                             onClick={() => handleDeleteUser(user._id)}
-                            className="p-2 bg-red-500/5 rounded-lg border border-red-500/10 text-red-400 hover:bg-red-500/20 transition-all"
+                            disabled={user._id === currentUser._id || user.role === 'admin'}
+                            aria-label={`Delete ${user.name}`}
+                            title={user.role === 'admin' ? 'Admin accounts cannot be deleted here' : 'Delete user'}
+                            className="p-2 bg-red-500/5 rounded-lg border border-red-500/10 text-red-400 hover:bg-red-500/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             <Trash2 size={16} />
                           </button>

@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { Eye, MoreHorizontal, Clock, CheckCircle2, XCircle, MessageSquare, MapPin, CalendarPlus } from 'lucide-react';
+import { Eye, MoreHorizontal, Clock, CheckCircle2, XCircle, MessageSquare, MapPin, CalendarPlus, Star } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../Toast';
 import { EmptyState } from '../AsyncState';
+import { useLanguage } from '../../context/LanguageContext';
 const StatusBadge = ({ status }) => {
   const configs = {
     pending: { color: 'text-amber-400', bg: 'bg-amber-400/10', border: 'border-amber-400/20', icon: Clock, shadow: 'shadow-[0_0_15px_rgba(251,191,36,0.2)]' },
     completed: { color: 'text-neon-green', bg: 'bg-neon-green/10', border: 'border-neon-green/20', icon: CheckCircle2, shadow: 'shadow-[0_0_15px_rgba(34,197,94,0.2)]' },
+    declined: { color: 'text-red-400', bg: 'bg-red-400/10', border: 'border-red-400/20', icon: XCircle, shadow: 'shadow-[0_0_15px_rgba(248,113,113,0.2)]' },
     cancelled: { color: 'text-red-400', bg: 'bg-red-400/10', border: 'border-red-400/20', icon: XCircle, shadow: 'shadow-[0_0_15px_rgba(248,113,113,0.2)]' },
     confirmed: { color: 'text-neon-blue', bg: 'bg-neon-blue/10', border: 'border-neon-blue/20', icon: CheckCircle2, shadow: 'shadow-[0_0_15px_rgba(99,102,241,0.2)]' },
   };
@@ -23,8 +25,9 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-const RecentBookings = ({ bookings, onOpenChat, onTrackWorker }) => {
+const RecentBookings = ({ bookings, onOpenChat, onTrackWorker, onRateBooking }) => {
   const { toast } = useToast();
+  const { t, categoryLabel } = useLanguage();
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
   const visibleBookings = showAll ? bookings : bookings.slice(0, 5);
@@ -84,15 +87,17 @@ const RecentBookings = ({ bookings, onOpenChat, onTrackWorker }) => {
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-neon-blue to-neon-purple p-[1px]">
                       <div className="w-full h-full rounded-xl bg-navy-deeper flex items-center justify-center overflow-hidden">
                         <img
-                          src={booking.worker?.photoUrl || `https://ui-avatars.com/api/?name=${booking.worker?.name || 'W'}&background=0f172a&color=6366f1`}
+                          src={booking.worker?.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(booking.worker?.name || 'W')}&background=0f172a&color=6366f1`}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       </div>
                     </div>
                     <div>
                       <p className="text-sm font-bold text-white tracking-wide">{booking.worker?.name || 'Professional'}</p>
-                      <p className="text-[10px] font-bold text-neon-blue uppercase tracking-widest mt-0.5">{booking.worker?.category?.name || 'Service'}</p>
+                      <p className="text-[10px] font-bold text-neon-blue uppercase tracking-widest mt-0.5">{categoryLabel(booking.worker?.category) || 'Service'}</p>
                     </div>
                   </div>
                 </td>
@@ -123,6 +128,23 @@ const RecentBookings = ({ bookings, onOpenChat, onTrackWorker }) => {
                       >
                         <MapPin size={16} />
                       </button>
+                    )}
+                    {booking.status === 'completed' && (
+                      booking.review ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/20 bg-amber-400/10 px-2.5 py-2 text-[10px] font-black text-amber-300" title={t('reviewed')}>
+                          <Star size={13} fill="currentColor" />
+                          {booking.review.rating}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onRateBooking?.(booking)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/15 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-amber-300 hover:bg-amber-400/25 transition-all"
+                        >
+                          <Star size={14} />
+                          {t('rateService')}
+                        </button>
+                      )
                     )}
                     <button
                       type="button"

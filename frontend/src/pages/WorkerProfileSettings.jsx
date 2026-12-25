@@ -9,15 +9,19 @@ import {
   FileText,
   Save,
   ArrowLeft,
-  CheckCircle2
+  CheckCircle2,
+  Grid
 } from 'lucide-react';
 import api from '../services/api';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
 import ProfileImageUpload from '../components/ProfileImageUpload';
+import { useLanguage } from '../context/LanguageContext';
 
-const WorkerProfileSettings = ({ currentUser, setCurrentUser }) => {
+const WorkerProfileSettings = ({ currentUser, setCurrentUser, theme, toggleTheme }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { t, categoryLabel } = useLanguage();
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [formData, setFormData] = useState({
@@ -25,8 +29,23 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser }) => {
     phone: '',
     bio: '',
     skills: '',
-    pricePerHour: ''
+    pricePerHour: '',
+    category: ''
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/categories')
+      .then((res) => {
+        if (!cancelled) setCategories(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'worker') {
@@ -40,7 +59,8 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser }) => {
         phone: currentUser.phone || '',
         bio: currentUser.bio || '',
         skills: currentUser.skills ? currentUser.skills.join(', ') : '',
-        pricePerHour: currentUser.pricePerHour || ''
+        pricePerHour: currentUser.pricePerHour ?? '',
+        category: currentUser.category?._id || currentUser.category || ''
       });
     }, 0);
 
@@ -70,7 +90,8 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser }) => {
       const payload = {
         ...formData,
         skills: formData.skills.split(',').map(s => s.trim()).filter(s => s !== ''),
-        pricePerHour: Number(formData.pricePerHour)
+        pricePerHour: Number(formData.pricePerHour),
+        category: formData.category || null
       };
 
       const res = await api.put(`/workers/${currentUser._id}`, payload);
@@ -90,7 +111,7 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser }) => {
   };
 
   return (
-    <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser}>
+    <DashboardLayout user={currentUser} setCurrentUser={setCurrentUser} theme={theme} toggleTheme={toggleTheme}>
       <div className="max-w-4xl mx-auto pb-20">
         <button
           onClick={() => navigate('/worker-dashboard')}
@@ -214,6 +235,27 @@ const WorkerProfileSettings = ({ currentUser, setCurrentUser }) => {
                       className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-purple focus:ring-4 focus:ring-neon-purple/10 transition-all"
                     />
                   </div>
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-2">
+                <label className="text-[10px] font-black text-white/40 uppercase tracking-widest ml-1">{t('serviceCategory')}</label>
+                <div className="relative group">
+                  <Grid className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within:text-neon-purple transition-colors" size={18} />
+                  <select
+                    name="category"
+                    value={formData.category}
+                    onChange={handleChange}
+                    aria-label={t('serviceCategory')}
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold outline-none focus:border-neon-purple focus:ring-4 focus:ring-neon-purple/10 transition-all cursor-pointer"
+                  >
+                    <option value="">{t('selectCategory')}</option>
+                    {categories.map((cat) => (
+                      <option key={cat._id} value={cat._id}>
+                        {categoryLabel(cat)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>

@@ -54,10 +54,16 @@ const createRealtimeServer = ({
     const locationStore = injectedLocationStore || createLocationStore({ io: null });
     const internalSecret = String(process.env.REALTIME_INTERNAL_SECRET || '').trim();
 
+    const verifyInternalSecret = (req) => {
+        const providedSecret = Buffer.from(String(req.get('x-servigo-internal-secret') || ''), 'utf8');
+        const expectedSecret = Buffer.from(internalSecret, 'utf8');
+        return Boolean(internalSecret)
+            && providedSecret.length === expectedSecret.length
+            && crypto.timingSafeEqual(providedSecret, expectedSecret);
+    };
+
     app.post('/internal/location/clear', express.json({ limit: '2kb' }), (req, res) => {
-        const providedSecret = String(req.get('x-servigo-internal-secret') || '');
-        if (!internalSecret || providedSecret.length !== internalSecret.length
-            || !crypto.timingSafeEqual(Buffer.from(providedSecret), Buffer.from(internalSecret))) {
+        if (!verifyInternalSecret(req)) {
             return res.status(401).json({ message: 'Unauthorized' });
         }
         const bookingId = req.body?.bookingId;
@@ -66,6 +72,39 @@ const createRealtimeServer = ({
         }
         const cleared = locationStore.clear(bookingId, req.body?.reason || 'booking_transition');
         return res.status(200).json({ cleared });
+    });
+
+    app.post('/internal/notifications/emit', express.json({ limit: '4kb' }), (req, res) => {
+        if (!verifyInternalSecret(req)) {
+            return res.status(401).json({ message: 'Unauthorized' });
+        }
+        const recipientId = req.body?.recipientId;
+        const notification = req.body?.notification;
+        if (
+            typeof recipientId !== 'string'
+            || !recipientId
+            || recipientId.length > LIMITS.MAX_BOOKING_ID_LENGTH
+            || !notification
+            || typeof notification !== 'object'
+            || typeof notification.title !== 'string'
+            || typeof notification.message !== 'string'
+        ) {
+            return res.status(400).json({ message: 'A valid recipientId and notification are required' });
+        }
+
+        const sanitizedNotification = {
+            _id: typeof notification._id === 'string' ? notification._id : '',
+            recipientId,
+            type: typeof notification.type === 'string' ? notification.type : 'system_alert',
+            title: notification.title.slice(0, 140),
+            message: notification.message.slice(0, 500),
+            link: typeof notification.link === 'string' ? notification.link.slice(0, 200) : '',
+            isRead: Boolean(notification.isRead),
+            timestamp: typeof notification.timestamp === 'string' ? notification.timestamp : new Date().toISOString()
+        };
+
+        io.to(roomNames.user(recipientId)).emit(EVENTS.NOTIFICATION_NEW, sanitizedNotification);
+        return res.status(200).json({ emitted: true });
     });
 
     app.get('/health', (_req, res) => {
@@ -194,23 +233,35 @@ const createRealtimeServer = ({
         socket.on(EVENTS.CHAT_JOIN, handleRoomJoin('chat'));
         socket.on(EVENTS.CHAT_LEAVE, handleRoomLeave('chat'));
         socket.on(EVENTS.LOCATION_JOIN, async (payload, callback) => {
-            const result = await authorizeBookingRoom({
-                bookingId: payload?.bookingId,
-                user: socket.data.user,
-                scope: 'location',
-                ...(bookingModel ? { bookingModel } : {})
-            });
-            if (!result.ok) {
-                return safelyAcknowledge(callback, acknowledgement.error(result.code, result.message));
+            try {
+                const result = await authorizeBookingRoom({
+                    bookingId: payload?.bookingId,
+                    user: socket.data.user,
+                    scope: 'location',
+                    ...(bookingModel ? { bookingModel } : {})
+                });
+                if (!result.ok) {
+                    return safelyAcknowledge(callback, acknowledgement.error(result.code, result.message));
+                }
+                await socket.join(roomNames.location(result.booking.id));
+                return safelyAcknowledge(callback, acknowledgement.success({
+                    bookingId: result.booking.id,
+                    bookingStatus: result.booking.status,
+                    roomScope: 'location',
+                    canPublish: socket.data.user.id === result.booking.workerId,
+                    latestLocation: locationStore.getLatest(result.booking.id)
+                }));
+            } catch (error) {
+                logger.error('location.join_failed', {
+                    socketId: socket.id,
+                    userId: socket.data.user.id,
+                    error: error.message
+                });
+                return safelyAcknowledge(
+                    callback,
+                    acknowledgement.error(ERROR_CODES.INTERNAL_ERROR, 'Unable to join location room')
+                );
             }
-            await socket.join(roomNames.location(result.booking.id));
-            return safelyAcknowledge(callback, acknowledgement.success({
-                bookingId: result.booking.id,
-                bookingStatus: result.booking.status,
-                roomScope: 'location',
-                canPublish: socket.data.user.id === result.booking.workerId,
-                latestLocation: locationStore.getLatest(result.booking.id)
-            }));
         });
         socket.on(EVENTS.LOCATION_LEAVE, handleRoomLeave('location'));
 
@@ -228,38 +279,76 @@ const createRealtimeServer = ({
         };
 
         socket.on(EVENTS.LOCATION_START, async (payload, callback) => {
-            const result = await authorizeBookingRoom({ bookingId: payload?.bookingId, user: socket.data.user, scope: 'location', ...(bookingModel ? { bookingModel } : {}) });
-            if (!result.ok) return safelyAcknowledge(callback, acknowledgement.error(result.code, result.message));
-            if (socket.data.user.id !== result.booking.workerId) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Only the assigned worker can share location'));
-            locationStore.start({ bookingId: result.booking.id, workerId: socket.data.user.id, socketId: socket.id });
-            return safelyAcknowledge(callback, acknowledgement.success({ bookingId: result.booking.id, sharing: true }));
+            try {
+                const result = await authorizeBookingRoom({ bookingId: payload?.bookingId, user: socket.data.user, scope: 'location', ...(bookingModel ? { bookingModel } : {}) });
+                if (!result.ok) return safelyAcknowledge(callback, acknowledgement.error(result.code, result.message));
+                if (socket.data.user.id !== result.booking.workerId) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Only the assigned worker can share location'));
+                locationStore.start({ bookingId: result.booking.id, workerId: socket.data.user.id, socketId: socket.id });
+                return safelyAcknowledge(callback, acknowledgement.success({ bookingId: result.booking.id, sharing: true }));
+            } catch (error) {
+                logger.error('location.start_failed', {
+                    socketId: socket.id,
+                    userId: socket.data.user.id,
+                    error: error.message
+                });
+                return safelyAcknowledge(
+                    callback,
+                    acknowledgement.error(ERROR_CODES.INTERNAL_ERROR, 'Unable to start location sharing')
+                );
+            }
         });
 
         socket.on(EVENTS.LOCATION_PUBLISH, async (payload, callback) => {
-            const location = validateLocationPayload(payload);
-            if (!location) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.INVALID_PAYLOAD, 'Valid coordinates are required'));
-            const result = await authorizeBookingRoom({ bookingId: location.bookingId, user: socket.data.user, scope: 'location', ...(bookingModel ? { bookingModel } : {}) });
-            if (!result.ok) {
-                locationStore.clear(location.bookingId, 'booking_inactive');
-                return safelyAcknowledge(callback, acknowledgement.error(result.code, result.message));
+            try {
+                const location = validateLocationPayload(payload);
+                if (!location) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.INVALID_PAYLOAD, 'Valid coordinates are required'));
+                const result = await authorizeBookingRoom({ bookingId: location.bookingId, user: socket.data.user, scope: 'location', ...(bookingModel ? { bookingModel } : {}) });
+                if (!result.ok) {
+                    locationStore.clear(location.bookingId, 'booking_inactive');
+                    return safelyAcknowledge(callback, acknowledgement.error(result.code, result.message));
+                }
+                if (socket.data.user.id !== result.booking.workerId) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Only the assigned worker can publish location'));
+                const session = locationStore.getSession(location.bookingId);
+                if (!session || session.socketId !== socket.id) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Start sharing before publishing location'));
+                const nowMs = Date.now();
+                if (session.lastPublishedAt && nowMs - session.lastPublishedAt < LIMITS.LOCATION_MIN_INTERVAL_MS) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.RATE_LIMITED, 'Location updates are too frequent'));
+                const canonical = locationStore.publish({ bookingId: location.bookingId, socketId: socket.id, location: { latitude: location.latitude, longitude: location.longitude, ...(location.accuracy === undefined ? {} : { accuracy: location.accuracy }) }, publishedAt: nowMs });
+                socket.to(roomNames.location(location.bookingId)).emit(EVENTS.LOCATION_UPDATE, canonical);
+                return safelyAcknowledge(callback, acknowledgement.success({ location: canonical }));
+            } catch (error) {
+                logger.error('location.publish_failed', {
+                    socketId: socket.id,
+                    userId: socket.data.user.id,
+                    error: error.message
+                });
+                return safelyAcknowledge(
+                    callback,
+                    acknowledgement.error(ERROR_CODES.INTERNAL_ERROR, 'Unable to publish location update')
+                );
             }
-            if (socket.data.user.id !== result.booking.workerId) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Only the assigned worker can publish location'));
-            const session = locationStore.getSession(location.bookingId);
-            if (!session || session.socketId !== socket.id) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Start sharing before publishing location'));
-            const nowMs = Date.now();
-            if (session.lastPublishedAt && nowMs - session.lastPublishedAt < LIMITS.LOCATION_MIN_INTERVAL_MS) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.RATE_LIMITED, 'Location updates are too frequent'));
-            const canonical = locationStore.publish({ bookingId: location.bookingId, socketId: socket.id, location: { latitude: location.latitude, longitude: location.longitude, ...(location.accuracy === undefined ? {} : { accuracy: location.accuracy }) }, publishedAt: nowMs });
-            socket.to(roomNames.location(location.bookingId)).emit(EVENTS.LOCATION_UPDATE, canonical);
-            return safelyAcknowledge(callback, acknowledgement.success({ location: canonical }));
         });
 
         socket.on(EVENTS.LOCATION_STOP, async (payload, callback) => {
-            const bookingId = payload?.bookingId;
-            if (typeof bookingId !== 'string' || !bookingId) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.INVALID_PAYLOAD, 'A valid booking ID is required'));
-            const session = locationStore.getSession(bookingId);
-            if (session && session.socketId !== socket.id) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Only the active sharing worker can stop sharing'));
-            locationStore.clear(bookingId, 'stopped');
-            return safelyAcknowledge(callback, acknowledgement.success({ bookingId, sharing: false }));
+            try {
+                const bookingId = payload?.bookingId;
+                if (typeof bookingId !== 'string' || !bookingId || bookingId.length > LIMITS.MAX_BOOKING_ID_LENGTH) {
+                    return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.INVALID_PAYLOAD, 'A valid booking ID is required'));
+                }
+                const session = locationStore.getSession(bookingId);
+                if (session && session.socketId !== socket.id) return safelyAcknowledge(callback, acknowledgement.error(ERROR_CODES.FORBIDDEN, 'Only the active sharing worker can stop sharing'));
+                locationStore.clear(bookingId, 'stopped');
+                return safelyAcknowledge(callback, acknowledgement.success({ bookingId, sharing: false }));
+            } catch (error) {
+                logger.error('location.stop_failed', {
+                    socketId: socket.id,
+                    userId: socket.data.user.id,
+                    error: error.message
+                });
+                return safelyAcknowledge(
+                    callback,
+                    acknowledgement.error(ERROR_CODES.INTERNAL_ERROR, 'Unable to stop location sharing')
+                );
+            }
         });
 
         // ── v1:chat:publish ──────────────────────────────────────────────────

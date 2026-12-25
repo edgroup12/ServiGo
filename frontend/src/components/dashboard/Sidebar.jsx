@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { useLanguage } from '../../context/LanguageContext';
 
 const MenuItem = ({ icon: Icon, label, path, active, onClick }) => {
   const content = (
@@ -36,6 +37,7 @@ const MenuItem = ({ icon: Icon, label, path, active, onClick }) => {
 const Sidebar = ({ user, setCurrentUser, isOpen, setIsOpen }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   const dashboardPath = user?.role === 'admin'
     ? '/admin-dashboard'
@@ -70,16 +72,16 @@ const Sidebar = ({ user, setCurrentUser, isOpen, setIsOpen }) => {
 
   const menuItems = user?.role === 'admin'
     ? [
-      { icon: LayoutDashboard, label: 'Dashboard', path: `${dashboardPath}?tab=overview` },
-      { icon: Users, label: 'User Management', path: `${dashboardPath}?tab=users` },
-      { icon: Grid, label: 'Categories', path: '/#categories' },
+      { icon: LayoutDashboard, label: t('dashboard'), path: `${dashboardPath}?tab=overview` },
+      { icon: Users, label: t('userManagement'), path: `${dashboardPath}?tab=users` },
+      { icon: Grid, label: t('categories'), path: '/#categories' },
     ]
     : [
-      { icon: LayoutDashboard, label: 'Dashboard', path: dashboardPath },
-      { icon: Calendar, label: 'Bookings', onClick: scrollToBookings },
-      { icon: Users, label: 'Workers', path: '/services/all' },
-      { icon: Grid, label: 'Categories', path: '/' },
-      { icon: Settings, label: 'Profile Settings', path: profilePath },
+      { icon: LayoutDashboard, label: t('dashboard'), path: dashboardPath },
+      { icon: Calendar, label: t('bookings'), onClick: scrollToBookings },
+      { icon: Users, label: t('workers'), path: '/services/all' },
+      { icon: Grid, label: t('categories'), path: '/' },
+      { icon: Settings, label: t('profileSettings'), path: profilePath },
     ];
 
   const handleLogout = async () => {
@@ -144,7 +146,7 @@ const Sidebar = ({ user, setCurrentUser, isOpen, setIsOpen }) => {
       <div className="pt-6 border-t border-[var(--glass-border)] relative z-10">
         <button onClick={handleLogout} aria-label="Log out" className="flex items-center gap-3 px-4 py-3.5 w-full text-white/60 hover:text-red-400 hover:bg-red-500/5 rounded-2xl transition-all duration-300 group">
           <LogOut size={20} />
-          <span className="font-semibold text-sm tracking-wide">Logout</span>
+          <span className="font-semibold text-sm tracking-wide">{t('logout')}</span>
         </button>
       </div>
     </aside>

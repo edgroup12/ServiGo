@@ -9,11 +9,12 @@ let AsyncState;
 let ProfileImageUpload;
 let chatState;
 let profileImage;
+let languageContext;
 
 before(async () => {
     vite = await createServer({
         configFile: './vite.config.js',
-        server: { middlewareMode: true },
+        server: { middlewareMode: true, hmr: false, ws: false },
         appType: 'custom',
         logLevel: 'error'
     });
@@ -21,6 +22,7 @@ before(async () => {
     ProfileImageUpload = await vite.ssrLoadModule('/src/components/ProfileImageUpload.jsx');
     chatState = await vite.ssrLoadModule('/src/hooks/chat-state.js');
     profileImage = await vite.ssrLoadModule('/src/utils/profile-image.js');
+    languageContext = await vite.ssrLoadModule('/src/context/LanguageContext.jsx');
 });
 
 after(async () => {
@@ -186,5 +188,15 @@ describe('chat state transitions', () => {
 
         assert.equal(result[0].status, 'delivered');
         assert.equal(result[1].status, 'sent');
+    });
+});
+
+describe('language context category localization', () => {
+    it('returns Bengali category name when language is bn and English otherwise', () => {
+        const category = { name: 'Plumber', nameBn: 'প্লাম্বার' };
+        assert.equal(languageContext.getCategoryLabel(category, 'en'), 'Plumber');
+        assert.equal(languageContext.getCategoryLabel(category, 'bn'), 'প্লাম্বার');
+        assert.equal(languageContext.getCategoryLabel({ name: 'Electrician' }, 'bn'), 'Electrician');
+        assert.equal(languageContext.getCategoryLabel(null, 'bn'), '');
     });
 });

@@ -260,3 +260,84 @@ test('location: private lifecycle endpoint requires the shared secret and clears
     assert.equal((await cleared.json()).cleared, true);
     assert.equal((await stopped).reason, 'booking_completed');
 });
+
+test('location: database errors return INTERNAL_ERROR acknowledgements safely', async (t) => {
+    const failingBookingModel = {
+        findById: () => ({
+            select: () => ({
+                lean: async () => {
+                    throw new Error('Transient MongoDB outage');
+                }
+            })
+        })
+    };
+    const { service, port } = await startService(
+        { status: 'confirmed' },
+        { bookingModel: failingBookingModel }
+    );
+    t.after(() => service.stop());
+    const worker = await connectClient(port, makeToken(WORKER_ID, 'worker'));
+    t.after(() => closeClients(worker));
+
+    const join = await joinLocation(worker);
+    assert.equal(join.ok, false);
+    assert.equal(join.error.code, ERROR_CODES.INTERNAL_ERROR);
+
+    const start = await emitAck(worker, EVENTS.LOCATION_START, { bookingId: BOOKING_ID });
+    assert.equal(start.ok, false);
+    assert.equal(start.error.code, ERROR_CODES.INTERNAL_ERROR);
+
+    const publish = await emitAck(worker, EVENTS.LOCATION_PUBLISH, validLocation());
+    assert.equal(publish.ok, false);
+    assert.equal(publish.error.code, ERROR_CODES.INTERNAL_ERROR);
+});
+
+test('notifications: internal emit requires secret and delivers only to recipient room', async (t) => {
+    const previous = process.env.REALTIME_INTERNAL_SECRET;
+    process.env.REALTIME_INTERNAL_SECRET = INTERNAL_SECRET;
+    t.after(() => {
+        if (previous === undefined) delete process.env.REALTIME_INTERNAL_SECRET;
+        else process.env.REALTIME_INTERNAL_SECRET = previous;
+    });
+
+    const { service, port } = await startService();
+    t.after(() => service.stop());
+    const worker = await connectClient(port, makeToken(WORKER_ID, 'worker'));
+    const customer = await connectClient(port, makeToken(CUSTOMER_ID, 'customer'));
+    t.after(() => closeClients(worker, customer));
+
+    const unauthorized = await fetch(`http://127.0.0.1:${port}/internal/notifications/emit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-servigo-internal-secret': 'bad' },
+        body: JSON.stringify({ recipientId: WORKER_ID, notification: { title: 'Hi', message: 'Test' } })
+    });
+    assert.equal(unauthorized.status, 401);
+
+    let customerReceived = false;
+    customer.on(EVENTS.NOTIFICATION_NEW, () => {
+        customerReceived = true;
+    });
+
+    const received = nextEvent(worker, EVENTS.NOTIFICATION_NEW);
+    const emitted = await fetch(`http://127.0.0.1:${port}/internal/notifications/emit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-servigo-internal-secret': INTERNAL_SECRET },
+        body: JSON.stringify({
+            recipientId: WORKER_ID,
+            notification: {
+                _id: 'notif-123',
+                type: 'new_review',
+                title: 'New Customer Review',
+                message: '5-star review',
+                link: '/worker-dashboard'
+            }
+        })
+    });
+    assert.equal(emitted.status, 200);
+    const payload = await received;
+    assert.equal(payload._id, 'notif-123');
+    assert.equal(payload.title, 'New Customer Review');
+    assert.equal(payload.recipientId, WORKER_ID);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(customerReceived, false);
+});
